@@ -6,7 +6,7 @@ Official GitHub Copilot plugins for [Faros Desktop](https://desktop.faros.ai).
 
 Faros Session Lens is a local-first Copilot Canvas for inspecting recent Copilot sessions collected by `faros-agent`. Select a session in the Canvas to share focus with Copilot, then open it in Faros Desktop for deeper inspection.
 
-The plugin reads local summary data only. It does not send transcript text, credentials, or agent socket contents to the Canvas.
+The plugin reads local summary data only. It does not read transcript text, credentials, or agent socket contents. Canvas actions can return session titles, project paths, kinds, and token totals to Copilot, where those results can enter the model context.
 
 ### Requirements
 
@@ -44,7 +44,7 @@ node --test com.github.copilot/extensions/faros-session-lens/*.test.mjs
 
 ### Data handling
 
-- Session summaries stay on the local machine.
+- The Canvas UI reads session summaries through a loopback-only server. Canvas actions can also share summary fields with Copilot's model context.
 - The local HTTP server binds to `127.0.0.1` on an ephemeral port.
 - Every data route requires a random capability token and validates host and origin.
 - Opening Faros Desktop is a separate user action.

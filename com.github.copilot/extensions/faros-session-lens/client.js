@@ -24,6 +24,9 @@ function formatTokens(value) {
 }
 
 function render(next) {
+  const focusedSessionId = document.activeElement?.classList?.contains("session")
+    ? document.activeElement.dataset.sessionId
+    : null;
   state = next;
   const selected = state.sessions.find((item) => item.id === state.selectedSessionId);
   const input = state.sessions.reduce((sum, item) => sum + item.inputTokens, 0);
@@ -58,6 +61,7 @@ function render(next) {
   for (const session of state.sessions) {
     const button = document.createElement("button");
     button.type = "button";
+    button.dataset.sessionId = session.id;
     button.className = `session${session.id === state.selectedSessionId ? " selected" : ""}`;
     button.setAttribute("role", "option");
     button.setAttribute("aria-selected", String(session.id === state.selectedSessionId));
@@ -72,6 +76,12 @@ function render(next) {
     button.querySelector(".project").textContent = session.project || session.kind;
     button.addEventListener("click", () => post("/api/select", { id: session.id }));
     elements.sessions.append(button);
+  }
+
+  if (focusedSessionId) {
+    const focusedRow = [...elements.sessions.querySelectorAll(".session")]
+      .find((button) => button.dataset.sessionId === focusedSessionId);
+    focusedRow?.focus({ preventScroll: true });
   }
 }
 

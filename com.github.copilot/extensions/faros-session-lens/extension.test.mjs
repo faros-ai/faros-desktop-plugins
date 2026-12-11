@@ -6,6 +6,8 @@ import { registerHooks } from 'node:module';
 
 let config;
 const logs = [];
+const fixtureSession = { id: "fixture-session", title: "Fixture session" };
+let listCopilotSessions = async () => [fixtureSession];
 globalThis.__farosSDKFixture = {
   createCanvas: value => value,
   CanvasError: Error,
@@ -13,6 +15,9 @@ globalThis.__farosSDKFixture = {
     config = value;
     return { log: async message => logs.push(message) };
   },
+};
+globalThis.__farosBoundaryFixture = {
+  listCopilotSessions: (...args) => listCopilotSessions(...args),
 };
 const loader = registerHooks({
   resolve(specifier, context, next) {
@@ -22,7 +27,7 @@ const loader = registerHooks({
   },
   load(url, context, next) {
     if (url === 'fixture:sdk') return { format: 'module', shortCircuit: true, source: 'export const {createCanvas, CanvasError, joinSession} = globalThis.__farosSDKFixture;' };
-    if (url === 'fixture:faros') return { format: 'module', shortCircuit: true, source: 'export const listCopilotSessions = async () => [{id:"fixture-session",title:"Fixture session"}]; export const openSessionInFaros = async () => { throw new Error("Unexpected external open"); };' };
+    if (url === 'fixture:faros') return { format: 'module', shortCircuit: true, source: 'const fixture = globalThis.__farosBoundaryFixture; export const listCopilotSessions = (...args) => fixture.listCopilotSessions(...args); export const openSessionInFaros = async () => { throw new Error("Unexpected external open"); };' };
     return next(url, context);
   },
 });
@@ -32,6 +37,12 @@ delete globalThis.__farosSDKFixture;
 
 async function assertUnavailable(url) {
   await assert.rejects(fetch(url, { signal: AbortSignal.timeout(1_000) }));
+}
+
+function endpoint(viewURL, pathname) {
+  const url = new URL(viewURL);
+  url.pathname = pathname;
+  return url;
 }
 
 test('CLI opens the same protected view without a native canvas and closes it', async () => {
@@ -74,4 +85,45 @@ test('CLI close leaves a separately opened native canvas available', async () =>
     await canvas.onClose({ instanceId: 'native-fixture' });
     await assertUnavailable(native.url);
   } finally { await config.hooks.onSessionEnd(); }
+});
+
+test('HTTP selection is validated against the requesting canvas', async () => {
+  const canvas = config.canvases[0];
+  let call = 0;
+  listCopilotSessions = async () => [{
+    id: ++call === 1 ? 'first-session' : 'second-session',
+    title: 'Fixture session',
+  }];
+  try {
+    const first = await canvas.open({ instanceId: 'first-native' });
+    await canvas.open({ instanceId: 'second-native' });
+    const response = await fetch(endpoint(first.url, '/api/select'), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id: 'first-session' }),
+    });
+    assert.equal(response.status, 200);
+    assert.equal((await response.json()).session.id, 'first-session');
+  } finally {
+    listCopilotSessions = async () => [fixtureSession];
+    await config.hooks.onSessionEnd();
+  }
+});
+
+test('closing during initial refresh does not finish opening or start polling', async () => {
+  const canvas = config.canvases[0];
+  let releaseRefresh;
+  listCopilotSessions = () => new Promise((resolve) => {
+    releaseRefresh = () => resolve([fixtureSession]);
+  });
+  try {
+    const opening = canvas.open({ instanceId: 'closing-native' });
+    while (!releaseRefresh) await new Promise((resolve) => setImmediate(resolve));
+    await canvas.onClose({ instanceId: 'closing-native' });
+    releaseRefresh();
+    await assert.rejects(opening, { message: 'canvas_closed' });
+  } finally {
+    listCopilotSessions = async () => [fixtureSession];
+    await config.hooks.onSessionEnd();
+  }
 });

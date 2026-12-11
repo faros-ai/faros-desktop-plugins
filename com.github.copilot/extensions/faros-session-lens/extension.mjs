@@ -104,8 +104,7 @@ function currentEntry() {
   return instances.get(lastOpenedInstanceId) || instances.values().next().value || null;
 }
 
-function selectSession(id) {
-  const entry = currentEntry();
+function selectSession(entry, id) {
   if (!entry) throw new CanvasError("canvas_closed", "Open Faros Session Lens first.");
   const session = entry.sessions.find((item) => item.id === id);
   if (!session) throw new CanvasError("session_not_found", "That Copilot session is not in the current Faros result set.");
@@ -151,11 +150,11 @@ function makeHandler(entry) {
       if (url.pathname === "/api/refresh" && req.method === "POST") return sendJSON(res, 200, await refresh(entry));
       if (url.pathname === "/api/select" && req.method === "POST") {
         const body = await readBody(req);
-        return sendJSON(res, 200, { ok: true, session: selectSession(String(body.id || "")) });
+        return sendJSON(res, 200, { ok: true, session: selectSession(entry, String(body.id || "")) });
       }
       if (url.pathname === "/api/open" && req.method === "POST") {
         const body = await readBody(req);
-        const session = selectSession(String(body.id || selectedSessionId || ""));
+        const session = selectSession(entry, String(body.id || selectedSessionId || ""));
         const opened = await openSessionInFaros(session.id);
         return sendJSON(res, 200, { ok: true, url: opened });
       }
@@ -201,6 +200,9 @@ async function startServer(instanceId) {
   entry.url = `${entry.origin}/?cap=${encodeURIComponent(entry.capability)}`;
   instances.set(instanceId, entry);
   await refresh(entry);
+  if (instances.get(instanceId) !== entry) {
+    throw new CanvasError("canvas_closed", "Faros Session Lens closed while opening.");
+  }
   entry.timer = setInterval(() => refresh(entry), 10_000);
   return entry;
 }
@@ -242,7 +244,7 @@ const canvas = createCanvas({
         properties: { id: { type: "string", description: "Faros session ID returned by list_copilot_sessions." } },
         required: ["id"],
       },
-      handler: async (ctx) => ({ selected: selectSession(String(ctx.input?.id || "")) }),
+      handler: async (ctx) => ({ selected: selectSession(currentEntry(), String(ctx.input?.id || "")) }),
     },
     {
       name: "get_selected_session",
