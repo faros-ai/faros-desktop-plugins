@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Faros Session Lens</title>
+    <link rel="stylesheet" href="./styles.css">
+  </head>
+  <body>
+    <main>
+      <header>
+        <img class="brand" src="./faros-mark.svg" alt="">
+        <div class="heading">
+          <p class="eyebrow">FAROS · COPILOT</p>
+          <h1>Session Lens</h1>
+          <p id="summary">Connecting to the local agent…</p>
+        </div>
+        <button id="refresh" class="icon-button" type="button" aria-label="Refresh sessions" title="Refresh sessions">↻</button>
+      </header>
+
+      <section id="status" class="status" hidden></section>
+      <section class="lumi-note" aria-label="Lumi status">
+        <div class="lumi-halo"><img src="./lumi.png" alt=""></div>
+        <div>
+          <strong>Lumi’s local lookout</strong>
+          <p id="lumi-copy">Warming up the session signal…</p>
+        </div>
+      </section>
+      <section class="metrics" aria-label="Session totals">
+        <article><strong id="session-count">—</strong><span>Sessions</span></article>
+        <article><strong id="input-total">—</strong><span>Input</span></article>
+        <article><strong id="output-total">—</strong><span>Output</span></article>
+      </section>
+
+      <section class="list-shell">
+        <div class="list-heading"><span>Recent Copilot sessions</span><span id="updated"></span></div>
+        <div id="sessions" class="sessions" role="listbox" aria-label="Recent Copilot sessions"></div>
+      </section>
+
+      <footer id="selection" class="selection" hidden>
+        <div><span class="selection-label">Shared focus</span><strong id="selected-title"></strong></div>
+        <button id="open-faros" class="primary" type="button">Open in Faros</button>
+      </footer>
+    </main>
+    <script src="./client.js"></script>
+  </body>
+</html>
