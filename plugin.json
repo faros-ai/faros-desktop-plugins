@@ -1,0 +1,25 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "faros",
+  "description": "A local-first GitHub Copilot Canvas for inspecting Copilot sessions collected by faros-agent and handing them off to Faros Desktop.",
+  "version": "0.1.2",
+  "author": {
+    "name": "Faros",
+    "url": "https://github.com/faros-ai"
+  },
+  "homepage": "https://desktop.faros.ai",
+  "repository": "https://github.com/faros-ai/faros-desktop-plugins",
+  "license": "LicenseRef-Faros-Proprietary",
+  "keywords": [
+    "faros",
+    "copilot",
+    "canvas",
+    "sessions",
+    "observability"
+  ],
+  "extensions": {
+    "com.github.copilot": {
+      "logo": "assets/preview.png"
+    }
+  }
+}
