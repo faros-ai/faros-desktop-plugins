@@ -1,0 +1,5 @@
+interface:
+  display_name: "Faros Trail"
+  short_description: "Read this thread locally and open a private trail"
+policy:
+  allow_implicit_invocation: false

@@ -1,0 +1,21 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "faros-trail",
+  "version": "1.0.0",
+  "license": "LicenseRef-Faros-Proprietary",
+  "description": "Open a private snapshot of this local Codex thread.",
+  "author": {"name": "Faros"},
+  "extensions": {
+    "com.openai": {
+      "requires_local_executor": true,
+      "interface": {
+        "displayName": "Faros Trail",
+        "shortDescription": "Inspect your current thread locally",
+        "developerName": "Faros",
+        "category": "Productivity",
+        "logo": "./assets/faros.png",
+        "capabilities": ["Read"]
+      }
+    }
+  }
+}

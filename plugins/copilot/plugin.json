@@ -1,0 +1,9 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "faros-trail",
+  "version": "1.0.0",
+  "license": "LicenseRef-Faros-Proprietary",
+  "description": "Follow this Copilot session in a private, live Faros trail.",
+  "author": {"name": "Faros"},
+  "extensions": {"com.github.copilot": {"logo": "assets/faros.png"}}
+}

@@ -1,0 +1,8 @@
+{
+  "$schema": "https://antigravity.google/schemas/v1/plugin.json",
+  "name": "faros-trail",
+  "displayName": "Faros Trail",
+  "logo": "assets/faros.png",
+  "version": "1.0.0",
+  "description": "View a locally selected Antigravity transcript in a side pane or browser."
+}

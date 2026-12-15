@@ -1,0 +1,12 @@
+{
+  "name": "faros-desktop-plugins",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=22.15" },
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "test": "npm run build && npm run preview && node --test tests/*.test.mjs",
+    "preview": "node scripts/preview.mjs",
+    "bundle": "node scripts/build.mjs --review && node scripts/preview.mjs --review"
+  }
+}

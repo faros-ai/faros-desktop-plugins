@@ -1,0 +1,8 @@
+{
+  "name": "faros-trail",
+  "version": "1.0.0",
+  "license": "LicenseRef-Faros-Proprietary",
+  "description": "Inspect recent activity in this Claude Code session with /faros-trail.",
+  "author": { "name": "Faros" },
+  "repository": "https://github.com/faros-ai/faros-desktop-plugins"
+}
