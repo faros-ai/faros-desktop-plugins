@@ -1,0 +1,46 @@
+.demo-bar, #hosts, .try, #keys { display: flex; gap: 7px; align-items: center; flex-wrap: wrap }
+.demo-bar { margin-top: 22px; justify-content: space-between }
+#hosts { border-radius: 10px; background: var(--panel); padding: 4px; gap: 2px }
+#hosts button, #theme { border-color: transparent; color: var(--soft) }
+#hosts [aria-pressed=true] { background: var(--bg); color: var(--ink); border-color: var(--rule) }
+.try { margin-top: 14px }
+.try p, #pane > p { color: var(--soft); font-size: 13px; margin-right: auto }
+.try button, #theme { padding: 6px 10px; font-size: 12px }
+#sample-action { color: var(--positive) }
+kbd { padding: 2px 5px; color: var(--ink); border: 1px solid var(--rule); border-radius: 5px }
+#pane { margin-top: 24px }
+#rail { max-width: 375px; padding: 14px; margin: 0 auto 16px; border: 1px solid var(--rule); border-radius: 14px }
+#rail span, #widget-heading { color: var(--soft); font-size: 12px }
+.widget { margin-top: 12px; padding: 14px; border-radius: 10px; background: var(--panel) }
+#widget-steps { color: var(--soft); margin: 7px 0; font: 13px/1.7 ui-monospace, monospace }
+#widget-steps strong { color: var(--ink) }
+#widget-steps .failed, #widget-status { color: var(--accent) }
+#widget-steps .passed { color: var(--positive) }
+#widget-status { font-size: 12px }
+#minimize { float: right }
+.terminal {
+  font: 14px/1.8 ui-monospace, Menlo, monospace;
+  border: 1px solid var(--rule);
+  background: var(--panel);
+  border-radius: 12px;
+  padding: clamp(12px, 3vw, 30px);
+  margin-bottom: 16px;
+}
+.terminal > strong:first-child, .lane .failed { color: var(--accent) }
+#context { color: var(--soft) }
+#lanes { margin-block: 18px 10px; padding-bottom: 10px; overflow: auto; scrollbar-width: thin; scrollbar-color: var(--rule) transparent }
+.lane { display: grid; grid-auto-flow: column; grid-auto-columns: 9ch; width: max-content; text-align: center }
+.lane span:first-child { position: sticky; left: 0; background: var(--panel); text-align: left; color: var(--soft) }
+.lane .edit { color: light-dark(#2046bc, #88afff) }
+.lane .passed, .lane .search, .lane .read { color: var(--positive) }
+.lane [aria-current] { background: var(--bg); border-radius: 4px; box-shadow: inset 0 0 0 1px currentColor }
+#keys { margin-top: 18px }
+#keys button { padding: 4px 9px }
+@media (max-width: 640px) {
+  #hosts { width: 100%; display: grid; grid-template-columns: 1fr 1fr }
+  #hosts button { padding: 7px 4px; font-size: 12px }
+  .demo-bar { margin-top: 13px }
+  #theme { padding-block: 2px; margin-left: auto }
+  .try p { width: 100%; margin-bottom: 4px }
+  .terminal { font-size: 12px }
+}

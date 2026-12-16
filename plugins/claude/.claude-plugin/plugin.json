@@ -1,0 +1,8 @@
+{
+  "name": "faros-trail",
+  "version": "1.1.1",
+  "license": "LicenseRef-Faros-Proprietary",
+  "description": "See live activity in the Claude Desktop Code tab, or open the trail with /faros-trail.",
+  "author": { "name": "Faros" },
+  "repository": "https://github.com/faros-ai/faros-desktop-plugins"
+}
