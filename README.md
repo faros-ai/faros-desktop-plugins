@@ -26,8 +26,9 @@ uses `x` for failures and `f` for follow.
 
 ## Download a plugin
 
-Choose your app's **1.1.0** ZIP, then **Download raw file**. For Claude Desktop, keep
-the ZIP intact. For the other apps, extract each ZIP in a separate folder.
+Choose your app's ZIP, then **Download raw file**. Keep the Claude Desktop
+ZIP (**1.1.1**) intact. Extract each of the other ZIPs (**1.1.0**) in a
+separate folder.
 
 | App and instructions | Download | Recommended setup |
 | --- | --- | --- |
@@ -52,32 +53,35 @@ needed, but don't replace existing files or folders.
 
 ### Claude Code
 
-**Recommended: upload the original ZIP in Claude Desktop.** This adds the
-plugin package to your Claude account. It does not upload your transcript.
+**Faros Trail 1.1.1** supports Claude Code **2.1.331 or newer** with mods
+permitted. On 2.1.331, the previous 1.1.0 plugin could appear enabled
+without loading its widget or command.
 
-1. In the sidebar, open **Customize > Plugins** (or **Plugins**).
+**Recommended: upload the original ZIP in Claude Desktop.** This adds the
+plugin package to your Claude account, not your transcript.
+
+1. In the sidebar, open **Customize > Plugins** (or **Plugins**). **Upgrading from 1.1.0 or 1.0.0?** Choose **Remove** from your previous upload's menu first.
 2. Choose **Add > Upload plugin** and select `faros-trail-claude.zip` **without unzipping it**.
-3. Using the same account and organization, open the **Code** tab and start a **new local session**. Faros Trail asks Claude to show a compact widget automatically, without taking keyboard focus.
+3. Check that **Faros Trail 1.1.1** is enabled. Using the same account and organization, open the **Code** tab and start a **new local session**. Faros Trail requests a compact widget automatically, without taking keyboard focus.
 
 **Show the Activity panel:** Widen the chat and click **Show session rail** or
 **Activity panel** in the title bar, or **⋯ > View options > Show session rail**.
 Claude [controls placement](https://code.claude.com/docs/en/desktop#see-session-details):
 the widget sits below the cards when the rail is visible, or may float over
 chat otherwise. Use [**Expand** or **Minimize**](https://code.claude.com/docs/en/desktop#minimize-a-pane)
-in its header. Closing it stops updates for that session. To reopen, type
-`/faros-trail` in the Code message box, not in Terminal, Chat or Cowork.
+in its header. Closing it stops updates for that session.
 
-**Upgrading from 1.0.0?** Download the new Claude ZIP (1.1.0). For a previous
-manual upload, open Faros Trail in **Plugins**, choose **Remove** from its menu,
-then upload the new ZIP using the steps above. For a local folder installation,
-move the old plugin folder out of `skills/` before copying in the new one.
-If changes haven't synced, type `/reload-plugins` in Code or restart Claude
-Desktop. Use Claude Code 2.1.333 or newer with mods permitted.
+**Not seeing the widget?** Type `/faros-trail` in the **Code** message box,
+not in Terminal, Chat or Cowork. If the command appears in the suggestions,
+the plugin loaded. Select it to open or reopen the full pane. If it's missing,
+check the version and your organization's mod policy, then restart Claude
+Desktop or use `/reload-plugins` in Code and start a new local Code session.
 [Claude plugin installation and sync](https://claude.com/docs/plugins/overview#find-and-add-a-plugin)
 
 **Local-only alternative:** If you prefer not to upload or already extracted
 the ZIP, and your organization permits [skills-directory plugins](https://code.claude.com/docs/en/plugins/create#make-a-plugin-load-in-every-session),
 copy the **whole** `faros-trail` folder into `~/.claude/skills/` instead.
+For a folder upgrade, move the old `faros-trail` folder out of `skills/` first.
 Check for `~/.claude/skills/faros-trail/.claude-plugin/plugin.json`, then
 start a new local Code session.
 
@@ -207,7 +211,9 @@ pane opens only with `/faros-trail`. It reads
 the last 160 transcript rows, checking for changes every 2.5 seconds while
 visible. The main conversation API supplies context usage but no per-row clock.
 Compactions are shown only for summary rows observed while open and allowed by
-host policy. The widget binds to the new conversation after a session switch.
+host policy. After a clear or resume, the widget follows the new conversation.
+If the host omits the session-start notification, it rebinds on the next
+main conversation turn.
 
 Use `k` / `j` for previous / next, `p` / `n` for prompts, `i` to inspect,
 `e` to expand or fold, `f` to pause or follow, `x` / `r` / `c` for failures,

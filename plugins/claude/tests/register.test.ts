@@ -1,5 +1,57 @@
 import {expect, mock, test} from 'claude-code/testing';
 
+test('Desktop mounts a private activity widget on late attach and rebinds after clear', async ($, on) => {
+  mock.clock(on);
+  const opens: string[] = [];
+  let sessionId = 'synthetic';
+  let attached = false;
+  on('session.start', () => ({cwd: '/fixture'}));
+  on('session.surfaces', () => ({value: attached ? ['desktop'] : []}));
+  on('session.attach', ($, e) => {
+    attached = true;
+    return {clientId: e.clientId};
+  });
+  on('session.end', ($, e) => ({sessionId: e.sessionId}));
+  on('classic.SessionStart', () => ({}));
+  on('command.register', ($, e) => ({value: {command: e.name}}));
+  on('session.id', () => ({value: sessionId}));
+  on('session.info', () => ({value: {platform: 'macos', isHosted: false, transcriptPath: ''}}));
+  on('session.usage', () => ({value: {startedAt: 0, context: {window: 200}, rateLimits: []}}));
+  on('session.messages', () => ({value: sessionId === 'synthetic' ? [
+    {role: 'user', uuid: 'p', text: 'Private fixture', toolUses: []},
+    {role: 'assistant', uuid: 'a', text: '', toolUses: [{tool: 'Read', tool_use_id: 'call', input: {}}]}
+  ] : []}));
+  on('ui.open', ($, e) => {
+    expect(e.placement).toBe('widget');
+    expect(e.focus).toBeUndefined();
+    opens.push(e.id);
+    return {value: {isPlaced: true}};
+  });
+  on('ui.panes', () => ({value: [
+    {id: 'faros-trail', title: 'Faros Trail', isShown: true, isFocused: false, isPlaced: true}
+  ]}));
+  await $.session.start({surface: null, isInteractive: false, cwd: '/fixture'});
+  expect(opens).toEqual([]);
+  await $.session.attach({surface: 'desktop', clientId: 'local'});
+  expect(opens).toEqual(['faros-trail']);
+  const ui = await $.ui.mount({
+    surface: 'desktop', plugin: 'faros-trail', component: 'Pane', requestId: 'faros-trail',
+    viewport: {columns: 40, rows: 12},
+    props: {title: 'Faros Trail', isFocused: false, bodyColumns: 32, placement: 'widget',
+      anchoredEdges: [], scroll: {offset: 0, bodyRows: 4}, view: {}}
+  });
+  expect(await ui.find({type: 'Text', text: /Live · 2 events/})).toBeDefined();
+  expect(await ui.find({type: 'Text', text: 'Read'})).toBeDefined();
+  expect(await ui.find({type: 'Text', text: 'Private fixture'})).toBeUndefined();
+  await $.session.end({reason: 'clear', sessionId, resume: {id: sessionId}});
+  sessionId = 'fresh';
+  await $.classic.SessionStart({source: 'clear', session_id: sessionId});
+  expect(opens).toEqual(['faros-trail', 'faros-trail']);
+  expect(await ui.find({type: 'Text', text: 'No activity yet'})).toBeDefined();
+  expect(await ui.find({type: 'Text', text: 'Read'})).toBeUndefined();
+  await ui.unmount();
+});
+
 test('the local command opens an inspectable pane without returning messages', async ($, on) => {
   mock.clock(on);
   on('session.start', () => ({cwd: '/fixture'}));

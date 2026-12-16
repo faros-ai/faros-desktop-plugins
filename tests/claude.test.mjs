@@ -15,12 +15,15 @@ function host(rows = []) {
   };
   const handlers = new Map();
   register((name, match, fn) => {
+    // The 2.1.331 loader rejects the entire module for an unknown event.
+    assert.notEqual(name, 'session.load');
     if (!fn) [match, fn] = [{}, match];
     handlers.set(name, { match, fn });
   });
   const emit = async (name, event = {}, next = async e => e) => {
     const hook = handlers.get(name);
-    if (!hook || !Object.entries(hook.match).every(([key, value]) => event[key] === value)) return event;
+    if (!hook || !Object.entries(hook.match).every(([key, value]) =>
+      Array.isArray(value) ? value.includes(event[key]) : event[key] === value)) return event;
     return hook.fn(api, event, next);
   };
   const elements = Object.fromEntries(['Box', 'Text', 'Button', 'Link'].map(type =>
@@ -134,7 +137,8 @@ test('late Desktop attachment starts one watch; detaching suspends it and dismis
   assert.equal(h.state.timers.size, 1);
   await h.emit('ui.close', {id: pane, origin: {kind: 'person'}});
   await h.attach();
-  await h.emit('session.load', {}, () => ({id: h.state.id}));
+  await h.emit('classic.SessionStart', {source: 'resume', session_id: h.state.id});
+  await h.emit('turn.start', {turnId: 'after-close'});
   assert.equal(h.state.opens.length, 1);
   assert.equal(h.state.timers.size, 0);
   await h.open();
@@ -146,7 +150,7 @@ test('late Desktop attachment starts one watch; detaching suspends it and dismis
   assert.equal(h.state.opens.length, 2);
 });
 
-test('surface roster and completed session.load bind the right session even through a nested clear', async () => {
+test('2.1.331 clear retires in-flight reads and binds the new Desktop session without another module start', async () => {
   const h = host([user('q', 'Previous')]);
   h.state.surfaces = ['terminal', 'desktop'];
   await h.emit('session.start', {surface: null, isInteractive: false});
@@ -154,15 +158,14 @@ test('surface roster and completed session.load bind the right session even thro
   h.state.response = pending.promise;
   const tick = h.tick();
   await new Promise(resolve => setImmediate(resolve));
-  const result = await h.emit('session.load', {}, async () => {
-    assert.equal(h.state.timers.size, 0);
-    await h.emit('session.end', {reason: 'clear', sessionId: h.state.id});
-    h.state.id = 'fresh';
-    h.state.rows = [user('new', 'New')];
-    h.state.response = undefined;
-    return {id: 'fresh'};
-  });
-  assert.deepEqual(result, {id: 'fresh'});
+  await h.emit('session.end', {reason: 'clear', sessionId: h.state.id});
+  assert.equal(h.state.timers.size, 0);
+  assert.doesNotMatch((await h.widget()).text, /Previous|Live/);
+  h.state.id = 'fresh';
+  h.state.rows = [user('new', 'New')];
+  h.state.response = undefined;
+  const result = await h.emit('classic.SessionStart', {source: 'clear', session_id: h.state.id}, () => ({watchPaths: []}));
+  assert.deepEqual(result, {watchPaths: []});
   pending.resolve([user('old', 'Old')]);
   await tick;
   assert.equal(h.state.opens.length, 2);
@@ -170,15 +173,46 @@ test('surface roster and completed session.load bind the right session even thro
   assert.equal(h.state.open.placement, 'widget');
   assert.match((await h.press('i', 'desktop')).text, /New/);
   await h.press('q', 'desktop');
-  await h.emit('session.load', {id: 'third'}, () => {
-    h.state.id = 'third';
-    h.state.rows = [];
-    return {id: 'third'};
-  });
+  h.state.id = 'third';
+  h.state.rows = [];
+  await h.emit('classic.SessionStart', {source: 'fork', session_id: h.state.id});
   assert.equal(h.state.opens.length, 3);
   assert.match((await h.widget()).text, /No activity yet/);
   await h.emit('session.end', {reason: 'unload'});
   assert.equal(h.state.timers.size, 0);
+});
+
+test('a resume without classic events waits for the new main thread, then never reads on ordinary turns', async () => {
+  const h = host([user('q', 'Previous')]);
+  await h.attach();
+  await h.press('i', 'desktop');
+  const first = h.state.id;
+  await h.emit('session.end', {reason: 'resume', sessionId: first});
+  await h.emit('turn.start', {turnId: 'before-bind'});
+  assert.equal(h.state.timers.size, 0);
+  h.state.id = 'resumed';
+  h.state.rows = [user('p', 'Current')];
+  await h.emit('turn.start', {agentId: 'child', turnId: 'side'});
+  assert.equal(h.state.opens.length, 1);
+  await h.emit('turn.start', {turnId: 'main'});
+  const reads = h.state.reads.length;
+  await h.emit('turn.start', {turnId: 'again'});
+  await h.emit('classic.SessionStart', {source: 'compact', session_id: h.state.id});
+  assert.equal(h.state.opens.length, 2);
+  assert.equal(h.state.reads.length, reads);
+  assert.equal(h.state.timers.size, 1);
+  assert.doesNotMatch((await h.draw('desktop')).text, /Previous|Current/);
+  assert.match((await h.press('i', 'desktop')).text, /Current/);
+  await h.press('q', 'desktop');
+  await h.emit('session.end', {reason: 'resume', sessionId: 'resumed'});
+  h.state.id = first;
+  await h.emit('classic.SessionStart', {source: 'resume', session_id: first});
+  assert.equal(h.state.timers.size, 1);
+  await h.emit('session.end', {reason: 'resume', sessionId: first});
+  h.state.id = 'resumed';
+  await h.emit('turn.start', {turnId: 'return'});
+  assert.equal(h.state.timers.size, 0);
+  assert.equal(h.state.opens.length, 3);
 });
 
 test('headless, non-Desktop, hosted and remote sessions never auto-open or read usage or messages', async () => {
@@ -342,7 +376,9 @@ test('bounded reads only while visible; session swaps and closes retire pending 
   h.state.response = pending.promise;
   const refresh = h.tick();
   await new Promise(resolve => setImmediate(resolve));
-  await h.emit('session.load', { id: 'different' });
+  await h.emit('session.end', {reason: 'resume', sessionId: h.state.id});
+  h.state.id = 'different';
+  await h.emit('classic.SessionStart', {source: 'resume', session_id: h.state.id});
   const renders = h.state.renders;
   pending.resolve([user('old', 'Old')]);
   await refresh;

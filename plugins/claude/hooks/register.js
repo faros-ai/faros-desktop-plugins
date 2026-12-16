@@ -315,88 +315,89 @@ function draw(ui, event, view, redraw, close) {
   return Box({ flexDirection: 'column', children });
 }
 
-export function register(on) {
-  let pane;
-  let revision = 0;
-  let switching = false;
-  let parked;
-  const dismissed = new Set();
+function stop(state) {
+  state.revision++;
+  const {pane} = state;
+  if (!pane) return;
+  pane.closed = true;
+  pane.timer?.cancel();
+  clearView(pane);
+  state.pane = undefined;
+}
 
-  function stop() {
-    revision++;
-    if (!pane) return;
-    pane.closed = true;
-    pane.timer?.cancel();
-    clearView(pane);
-    pane = undefined;
-  }
-
-  async function show($, automatic, id, reuse = false) {
-    stop();
-    parked = undefined;
-    const view = { id, automatic, follow: true, compactions: new Set() };
-    pane = view;
-    if (!reuse) {
-      try {
-        await $.ui.open(automatic
-          ? { id: PANE, title: 'Faros Trail', placement: 'widget' }
-          : { id: PANE, title: 'Faros Trail', focus: true, closeOnEscape: true, rows: 12, columns: 48 });
-      } catch {
-        if (view.closed) return;
-        stop();
-        $.ui.toast('Faros Trail could not open. Check pane access or use /faros-trail.');
-        return;
-      }
+// Claude Code 2.1.331 only permits passing $ to top-level helpers.
+async function show($, state, automatic, id, reuse = false) {
+  stop(state);
+  state.parked = undefined;
+  const view = { id, automatic, follow: true, compactions: new Set() };
+  state.pane = view;
+  if (!reuse) {
+    try {
+      await $.ui.open(automatic
+        ? { id: PANE, title: 'Faros Trail', placement: 'widget' }
+        : { id: PANE, title: 'Faros Trail', focus: true, closeOnEscape: true, rows: 12, columns: 48 });
+    } catch {
+      if (view.closed) return;
+      stop(state);
+      $.ui.toast('Faros Trail could not open. Check pane access or use /faros-trail.');
+      return;
     }
-    if (view.closed) return;
-    view.timer = $.clock.every(2500, () => refresh($, view));
-    await refresh($, view);
-    if (!automatic && !view.closed) dismissed.delete(view.id);
   }
+  if (view.closed) return;
+  view.timer = $.clock.every(2500, () => refresh($, view));
+  await refresh($, view);
+  if (!automatic && !view.closed) state.dismissed.delete(view.id);
+}
 
-  async function offerWidget($, surface) {
-    if (pane || switching) return;
-    const token = revision;
-    if (surface !== 'desktop' && !(await $.session.surfaces()).includes('desktop')) return;
-    const [id, info] = await Promise.all([
-      $.session.id().catch(() => undefined),
-      $.session.info().catch(() => undefined)
-    ]);
-    if (revision !== token || typeof id !== 'string' || !id || dismissed.has(id) || !local(info)) return;
-    // A detached surface keeps its pane. Resume its watch, not its placement.
-    await show($, true, id, parked === id);
-  }
+async function offerWidget($, state, surface) {
+  if (state.pane) return;
+  const token = state.revision;
+  if (surface !== 'desktop' && !(await $.session.surfaces()).includes('desktop')) return;
+  const [id, info] = await Promise.all([
+    $.session.id().catch(() => undefined),
+    $.session.info().catch(() => undefined)
+  ]);
+  if (state.revision !== token || typeof id !== 'string' || !id || id === state.endedId) return;
+  state.endedId = undefined;
+  if (state.dismissed.has(id) || !local(info)) return;
+  // A detached surface keeps its pane. Resume its watch, not its placement.
+  await show($, state, true, id, state.parked === id);
+}
 
+export function register(on) {
+  const state = {revision: 0, dismissed: new Set()};
   on('session.start', async ($, e, next) => {
-    stop();
+    stop(state);
+    state.endedId = undefined;
     await $.command.register({
       name: PANE, description: 'Inspect recent activity in this session', immediate: true
     });
     const result = await next(e);
-    await offerWidget($, e.surface);
+    await offerWidget($, state, e.surface);
     return result;
   });
   on('session.attach', { surface: 'desktop' }, async ($, e, next) => {
     const result = await next(e);
-    await offerWidget($, e.surface);
+    await offerWidget($, state, e.surface);
     return result;
   });
   on('session.detach', { surface: 'desktop' }, async ($, e, next) => {
     const result = await next(e);
     if (e.reason === 'end') return result;
     const surfaces = await $.session.surfaces();
-    if (!surfaces.length || (!surfaces.includes('desktop') && (!pane || pane.automatic))) {
-      parked = pane?.id ?? parked;
-      stop();
+    if (!surfaces.length || (!surfaces.includes('desktop') && (!state.pane || state.pane.automatic))) {
+      state.parked = state.pane?.id ?? state.parked;
+      stop(state);
     }
     return result;
   });
   on('command.run', { command: 'faros-trail' }, async ($) => {
-    await show($, false, pane?.id ?? parked);
+    await show($, state, false, state.pane?.id ?? state.parked);
     return {};
   });
   on('session.append', { door: 'compaction' }, async ($, e, next) => {
     // A ranged read has no compaction flag. Remember only observed summary IDs.
+    const {pane} = state;
     if (pane?.shown && !e.agentId && e.message.type === 'user' && e.uuid) {
       pane.compactions.add(e.uuid);
       if (pane.compactions.size > ROWS) pane.compactions.delete(pane.compactions.values().next().value);
@@ -404,47 +405,48 @@ export function register(on) {
     }
     return next(e);
   });
-  on('session.load', async ($, e, next) => {
-    // A clear or resume can fire session.end inside next, without another start.
-    switching = true;
-    const previous = pane;
-    if (previous) parked = previous.id;
-    stop();
-    if (previous) $.ui.invalidate('ui.render');
-    let result;
-    try {
-      result = await next(e);
-    } finally {
-      switching = false;
+  on('session.end', ($, e, next) => {
+    const switching = e.reason === 'clear' || e.reason === 'resume';
+    state.endedId = switching ? e.sessionId : undefined;
+    const visible = !!state.pane;
+    stop(state);
+    state.parked = undefined;
+    if (switching && visible) $.ui.invalidate('ui.render');
+    return next(e);
+  });
+  // The module stays loaded across /clear, /resume and /branch. Only the
+  // classic start event is available after the switch on Claude Code 2.1.331.
+  on('classic.SessionStart', { source: ['clear', 'resume', 'fork'] }, async ($, e, next) => {
+    if (state.pane && state.pane.id !== e.session_id) {
+      stop(state);
+      $.ui.invalidate('ui.render');
     }
-    if (previous && parked === previous.id && (result.skip !== undefined || result.id === previous.id)) {
-      if (previous.automatic) await offerWidget($);
-      else await show($, false, previous.id, true);
-    } else if (result.skip === undefined) {
-      parked = undefined;
-      await offerWidget($);
-    }
+    const result = await next(e);
+    await offerWidget($, state);
     return result;
   });
-  on('session.end', ($, e, next) => {
-    stop();
-    parked = undefined;
-    return next(e);
+  // Some hosts omit classic callbacks. Only reconcile after a known switch.
+  on('turn.start', async ($, e, next) => {
+    const result = await next(e);
+    if (state.endedId && e.agentId === undefined) await offerWidget($, state);
+    return result;
   });
   on('ui.close', ($, e, next) => {
     if (e.id === PANE) {
-      const id = pane?.id ?? parked;
+      const id = state.pane?.id ?? state.parked;
       if (id && e.origin?.kind !== 'unload') {
+        const {dismissed} = state;
         dismissed.add(id);
         if (dismissed.size > ROWS) dismissed.delete(dismissed.values().next().value);
       }
-      parked = undefined;
-      stop();
+      state.parked = undefined;
+      stop(state);
     }
     return next(e);
   });
   on('ui.render', { component: 'Pane' }, async ($, e, next) => {
     if (e.requestId !== PANE) return next(e);
+    const {pane} = state;
     if (pane?.automatic && e.surface !== 'desktop') return next(e);
     return draw($.ui.resolve(e), e, pane,
       () => $.ui.invalidate('ui.render'), () => $.ui.close({ id: PANE }));
