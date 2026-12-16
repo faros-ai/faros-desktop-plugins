@@ -24,6 +24,7 @@ const matches = {fail: isFailure, retry: event => event.retry, compact: event =>
 const momentNames = {fail: 'Failures', retry: 'Retries', compact: 'Compactions'};
 
 let state = initialTrail;
+let compact = false;
 let selected = 0;
 let following = true;
 let promptIndexes = [];
@@ -281,10 +282,42 @@ function showConversation(start, end) {
   if (key?.startsWith('row-') || key?.startsWith('toggle-')) restoreFocus(key);
 }
 
+function drawGlance() {
+  const recent = byId('recent');
+  const key = document.activeElement?.dataset.focus;
+  recent.replaceChildren();
+  for (const {start, end} of runs.slice(-6)) {
+    const event = state.events[end];
+    const color = isFailure(event) ? 'failed' : event.outcome === 'passed' ? 'passed' : event.kind;
+    const chip = node('button', eventLabel(event, end - start + 1), `block ${color}`);
+    chip.dataset.event = end;
+    chip.dataset.focus = `recent-${event.seq}`;
+    chip.title = describe(event);
+    recent.append(chip);
+  }
+  if (key?.startsWith('recent-')) {
+    (recent.querySelector(`[data-focus="${key}"]`) ?? byId('layout')).focus({preventScroll: true});
+  }
+  const last = state.events.at(-1);
+  const latest = byId('last-event');
+  latest.className = isFailure(last) ? 'failure' : '';
+  latest.textContent = describe(last) === label(last) ? '' : describe(last);
+}
+
 function select(index, follow = false) {
   if (index < 0 || index >= state.events.length) return;
   selected = index;
   following = follow;
+  if (!following) compact = false;
+  byId('activity').dataset.compact = String(compact);
+  byId('layout').textContent = compact ? 'Full trail' : 'Compact view';
+  if (compact) {
+    byId('rows').replaceChildren();
+    byId('map').replaceChildren();
+    byId('headline').textContent = byId('detail').textContent = '';
+    drawGlance();
+    return;
+  }
   const pos = promptIndexes.findLastIndex(i => i <= selected);
   const start = promptIndexes[pos] ?? 0;
   const end = promptIndexes[pos + 1] ?? state.events.length;
@@ -294,6 +327,7 @@ function select(index, follow = false) {
   byId('latest').textContent = state.live ? following ? 'Following latest' : 'Follow latest' : 'Latest prompt';
   byId('latest').hidden = !state.live && !promptIndexes.length;
   if (state.live) byId('latest').setAttribute('aria-pressed', String(following));
+  else byId('latest').removeAttribute('aria-pressed');
   byId('prev').disabled = index === 0;
   byId('next').disabled = index === state.events.length - 1;
   drawMap(true);
@@ -332,9 +366,14 @@ function render(next, reset = false) {
   if (empty) {
     const picking = byId('file') && !state.unavailable && !state.captured;
     byId('emptyTitle').textContent = picking ? 'Only this view reads the file' : state.unavailable ? 'Trail unavailable' : 'No activity yet';
-    byId('emptyBody').textContent = picking ? 'A file selection does not verify a session ID. Don’t pick a transcript by modification time.' :
-      state.unavailable ? byId('file') ? 'Choose a supported local Antigravity transcript.' : 'No verified session history is available. Check local host access.' :
+    byId('emptyBody').textContent = picking ? 'Choose one file yourself. Its contents stay in this view and are not sent to the model.' :
+      state.unavailable ? 'No verified session history is available. Check local host access.' :
         state.live ? 'This view will update when the host reports activity.' : 'No supported events in this snapshot.';
+    byId('recent').replaceChildren();
+    byId('last-event').textContent = byId('usage').textContent = byId('when').textContent = '';
+    byId('position').textContent = '';
+    byId('expand').onclick = null;
+    for (const key of Object.keys(matches)) byId(key).textContent = '';
     byId('rows').replaceChildren();
     byId('map').replaceChildren();
     byId('headline').textContent = byId('detail').textContent = '';
@@ -365,10 +404,19 @@ byId('next').onclick = () => select(selected + 1);
 byId('before').onclick = () => select(promptIndexes[promptIndexes.findLastIndex(i => i <= selected) - 1] ?? -1);
 byId('after').onclick = () => select(promptIndexes.find(i => i > selected) ?? -1);
 byId('latest').onclick = () => state.live && following ? select(selected) : latest();
+byId('layout').onclick = () => {
+  compact = !compact;
+  if (compact) latest();
+  else select(selected, following);
+};
 for (const key of Object.keys(matches)) byId(key).onclick = () => nextMoment(key);
 document.addEventListener('click', event => {
   const button = event.target.closest('[data-event]');
-  if (button) select(Number(button.dataset.event));
+  if (button) {
+    const fromCompact = compact;
+    select(Number(button.dataset.event));
+    if (fromCompact) byId('layout').focus({preventScroll: true});
+  }
 });
 document.addEventListener('keydown', event => {
   if (event.altKey || event.metaKey || event.ctrlKey || event.shiftKey || !state.events.length) return;
@@ -385,4 +433,4 @@ document.addEventListener('keydown', event => {
   event.preventDefault();
 });
 
-new ResizeObserver(() => { if (state.events.length) drawMap(true); }).observe(byId('viewport'));
+new ResizeObserver(() => { if (state.events.length && !compact) drawMap(true); }).observe(byId('viewport'));

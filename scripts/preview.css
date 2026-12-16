@@ -9,6 +9,15 @@
 #sample-action { color: var(--positive) }
 kbd { padding: 2px 5px; color: var(--ink); border: 1px solid var(--rule); border-radius: 5px }
 #pane { margin-top: 24px }
+#rail { max-width: 375px; padding: 14px; margin: 0 auto 16px; border: 1px solid var(--rule); border-radius: 14px }
+#rail span, #widget-heading { color: var(--soft); font-size: 12px }
+.widget { margin-top: 12px; padding: 14px; border-radius: 10px; background: var(--panel) }
+#widget-steps { color: var(--soft); margin: 7px 0; font: 13px/1.7 ui-monospace, monospace }
+#widget-steps strong { color: var(--ink) }
+#widget-steps .failed, #widget-status { color: var(--accent) }
+#widget-steps .passed { color: var(--positive) }
+#widget-status { font-size: 12px }
+#minimize { float: right }
 .terminal {
   font: 14px/1.8 ui-monospace, Menlo, monospace;
   border: 1px solid var(--rule);

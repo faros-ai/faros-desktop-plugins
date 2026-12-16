@@ -1,18 +1,32 @@
 import assert from 'node:assert/strict';
+import {existsSync} from 'node:fs';
 import {get} from 'node:http';
 import {registerHooks} from 'node:module';
 import {test} from 'node:test';
+import {setImmediate} from 'node:timers/promises';
 import {copilotSource} from '../dist/copilot/faros-trail/com.github.copilot/extensions/faros-trail/source.mjs';
-import manifest from '../dist/copilot/faros-trail/com.github.copilot/extensions/faros-trail/extension.json' with {type: 'json'};
+import {canvasStartup} from '../dist/copilot/faros-trail/com.github.copilot/extensions/faros-trail/startup.mjs';
 
 function host(sessionId, history) {
   const listeners = new Set();
+  const signals = new Map();
   const logs = [];
   return {
-    sessionId, listeners, logs,
+    sessionId, listeners, signals, logs,
     rpc: {eventLog: {read: async () => ({events: await history, hasMore: false, cursorStatus: 'ok', cursor: 'start'})}},
-    on(fn) { listeners.add(fn); return () => listeners.delete(fn); },
-    emit(event) { for (const fn of listeners) fn(event); },
+    on(type, fn) {
+      if (fn) {
+        signals.set(type, fn);
+        return () => signals.delete(type);
+      }
+      listeners.add(type);
+      return () => listeners.delete(type);
+    },
+    emit(event) {
+      if (event.type === 'capabilities.changed') this.capabilities = {ui: {...this.capabilities?.ui, ...event.data.ui}};
+      signals.get(event.type)?.(event);
+      for (const fn of listeners) fn(event);
+    },
     log: async (message, options) => logs.push({message, options})
   };
 }
@@ -59,16 +73,21 @@ async function read(reader) {
   return JSON.parse(text.slice('data: '.length));
 }
 
-test('activation matches the manifest with no actions; CLI and native capabilities are private and independent', async t => {
-  const {open, onClose, ...declaration} = canvas;
-  assert.deepEqual([declaration], manifest.canvases);
-  assert.equal(declaration.actions, undefined);
+test('eager registration has no model actions; CLI and native capabilities are private and independent', async t => {
+  assert.equal(existsSync(new URL('../dist/copilot/faros-trail/com.github.copilot/extensions/faros-trail/extension.json', import.meta.url)), false);
+  const {open, onClose} = canvas;
+  assert.equal(canvas.id, 'faros-trail');
+  assert.equal(canvas.actions, undefined);
   assert.equal(registration.tools, undefined);
-  const {handler, ...commandInfo} = command;
-  assert.deepEqual([commandInfo], manifest.commands);
+  assert.equal(command.name, 'faros-trail');
+  const {handler} = command;
   const session = host('native-session', [user('1', 'native fixture')]);
   const ctx = {instanceId: 'one', session};
   t.after(() => Promise.all([onClose(ctx), handler({args: 'close'})]));
+  await assert.rejects(open({...ctx, sessionId: 'other'}), {code: 'session_unavailable'});
+  assert.throws(() => handler({sessionId: 'other', args: ''}), {code: 'session_unavailable'});
+  assert.equal(cli.listeners.size, 0);
+  assert.equal(cli.logs.length, 0);
   const [native, reopened] = await Promise.all([open(ctx), open(ctx)]);
   assert.equal(native.url, reopened.url);
   assert.equal(session.listeners.size, 1);
@@ -102,6 +121,95 @@ test('activation matches the manifest with no actions; CLI and native capabiliti
   await onClose(ctx);
   assert.equal(session.listeners.size, 0);
   await assert.rejects(fetch(native.url));
+});
+
+const capability = canvases => ({type: 'capabilities.changed', data: {ui: {canvases}}});
+
+function renderer() {
+  const session = host('local', []);
+  session.capabilities = {ui: {canvases: true}};
+  session.requests = [];
+  session.rpc.metadata = {snapshot: async () => ({sessionId: 'local', isRemote: false})};
+  session.rpc.canvas = {
+    listOpen: async () => ({openCanvases: []}),
+    open: async params => session.requests.push(params)
+  };
+  return session;
+}
+
+test('a late renderer opens once, even after a detach mid-check', async () => {
+  const session = renderer();
+  delete session.capabilities;
+  const pending = Promise.withResolvers();
+  let checks = 0;
+  session.rpc.metadata.snapshot = () => { checks++; return pending.promise; };
+  await canvasStartup(canvas.id).start(session);
+  session.emit(capability(false));
+  session.emit({type: 'capabilities.changed', data: {ui: {elicitation: true}}});
+  assert.equal(checks, 0);
+  assert.deepEqual([...session.signals.keys()], ['session.shutdown', 'capabilities.changed']);
+  session.emit(capability(true));
+  session.emit(capability(true));
+  session.emit(capability(false));
+  pending.resolve({sessionId: 'local', isRemote: false});
+  await setImmediate();
+  assert.equal(checks, 1);
+  assert.deepEqual(session.requests, []);
+  session.emit(capability(true));
+  await setImmediate();
+  session.emit(capability(true));
+  assert.deepEqual(session.requests, [{canvasId: 'faros-trail', instanceId: 'faros-trail-live'}]);
+  assert.equal(session.signals.size, 0);
+  assert.equal(session.listeners.size, 0);
+  assert.equal(session.logs.length, 0);
+});
+
+test('shutdown while waiting drops the readiness listener and cannot launch a later canvas', async () => {
+  const session = renderer();
+  delete session.capabilities;
+  await canvasStartup(canvas.id).start(session);
+  session.emit({type: 'session.shutdown'});
+  session.emit(capability(true));
+  await setImmediate();
+  assert.equal(session.signals.size, 0);
+  assert.deepEqual(session.requests, []);
+});
+
+test('startup requires a local identity and authoritative, unoccupied canvas slot', async () => {
+  for (const configure of [
+    session => { delete session.rpc.metadata; },
+    session => { delete session.rpc.canvas.listOpen; },
+    session => { delete session.rpc.canvas.open; },
+    session => { session.rpc.metadata.snapshot = async () => ({sessionId: 'local'}); },
+    session => { session.rpc.metadata.snapshot = async () => ({sessionId: 'other', isRemote: false}); },
+    session => { session.openCanvases = [{canvasId: canvas.id, instanceId: 'retained'}]; },
+    session => { session.rpc.canvas.listOpen = async () => ({}); },
+    session => { session.rpc.canvas.listOpen = async () => ({openCanvases: [{canvasId: 'other', instanceId: 'faros-trail-live'}]}); }
+  ]) {
+    const session = renderer();
+    configure(session);
+    await canvasStartup(canvas.id).start(session);
+    assert.deepEqual(session.requests, []);
+    assert.equal(session.signals.size, 0);
+  }
+});
+
+test('shutdown, a manual panel or an identity change supersedes an in-flight startup check', async () => {
+  for (const cancel of [
+    session => session.emit({type: 'session.shutdown'}),
+    session => { session.openCanvases = [{canvasId: canvas.id, instanceId: 'manual'}]; },
+    session => { session.sessionId = 'changed'; }
+  ]) {
+    const session = renderer();
+    session.rpc.canvas.listOpen = async () => {
+      cancel(session);
+      return {openCanvases: []};
+    };
+    await canvasStartup(canvas.id).start(session);
+    session.emit(capability(true));
+    assert.deepEqual(session.requests, []);
+    assert.equal(session.signals.size, 0);
+  }
 });
 
 test('stream-before-history merges by event ID, pushes changes once and shuts down', async t => {

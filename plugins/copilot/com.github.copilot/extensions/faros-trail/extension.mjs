@@ -1,7 +1,9 @@
 import {CanvasError, createCanvas, joinSession} from '@microsoft/copilot-sdk/extension';
-import manifest from './extension.json' with {type: 'json'};
+import {canvasStartup} from './startup.mjs';
 import {createViewer} from './viewer.mjs';
 
+const canvasId = 'faros-trail';
+const startup = canvasStartup(canvasId);
 const views = new Map();
 const cli = Symbol('browser');
 
@@ -37,17 +39,28 @@ async function open(id, session) {
 }
 
 const canvas = createCanvas({
-  ...manifest.canvases[0],
+  id: canvasId,
+  displayName: 'Faros Trail',
+  description: "Show this session's activity privately on this device.",
+  inputSchema: {type: ['object', 'null'], properties: {}, additionalProperties: false},
   async open(ctx) {
+    if (ctx.sessionId && ctx.sessionId !== ctx.session?.sessionId) throw new CanvasError('session_unavailable', 'No current Copilot session.');
+    // A retained panel can rehydrate before joinSession resolves.
+    startup.stop();
     const url = await open(ctx.instanceId, ctx.session);
     return {title: 'Faros Trail', url};
   },
-  onClose: ctx => close(ctx.instanceId, ctx.session?.sessionId)
+  onClose(ctx) {
+    if (!ctx.session?.sessionId || (ctx.sessionId && ctx.sessionId !== ctx.session.sessionId)) return;
+    startup.stop();
+    return close(ctx.instanceId, ctx.session.sessionId);
+  }
 });
 
 let cliOperation = Promise.resolve();
 const command = {
-  ...manifest.commands[0],
+  name: 'faros-trail',
+  description: "Show this session's private browser link; /faros-trail close stops sharing it locally.",
   handler(ctx) {
     if (ctx.sessionId && ctx.sessionId !== session.sessionId) throw new CanvasError('session_unavailable', 'No current Copilot session.');
     const run = async () => {
@@ -73,7 +86,9 @@ const session = await joinSession({
 });
 for (const signal of ['SIGINT', 'SIGTERM']) {
   process.once(signal, async () => {
+    startup.stop();
     await Promise.all([...views.keys()].map(id => close(id)));
     process.exit(0);
   });
 }
+void startup.start(session);

@@ -1,7 +1,7 @@
 const modes = {
   copilot: 'Canvas · Simulated live events',
-  claude: 'Native pane · Browser illustration',
-  codex: 'Snapshot · Message text hidden',
+  claude: 'Activity panel · Browser illustration',
+  codex: 'Thread panel · Sample rollout',
   antigravity: 'Side pane · Sample transcript'
 };
 const action = byId('sample-action');
@@ -11,11 +11,33 @@ function updateTime() {
   byId('timing').textContent = modes[state.provider];
 }
 
-// Illustrate the terminal's compact lanes and controls without invoking a mod.
+// Use the native widget's projection without invoking a mod.
 const paneEvents = samples.claude.events;
 const panePrompts = paneEvents.flatMap((event, i) => event.kind === 'prompt' ? [i] : []);
 let cursor;
 let inspecting;
+function minimizePane(minimized) {
+  byId('rail').hidden = !minimized;
+  document.querySelector('.terminal').hidden = minimized;
+  action.hidden = minimized;
+  inspecting = false;
+  if (minimized) {
+    const summary = widgetSummary(samples.claude, foldEvents(paneEvents), 36);
+    byId('widget-heading').textContent = summary.heading;
+    const steps = byId('widget-steps');
+    steps.replaceChildren();
+    summary.activity.forEach(({kind, label, outcome}, i) => {
+      if (i) steps.append(' › ');
+      steps.append(node('strong', label, outcome ?? kind));
+    });
+    byId('widget-status').textContent = summary.detail;
+  } else {
+    drawPane();
+  }
+}
+byId('restore').onclick = () => minimizePane(false);
+byId('minimize').onclick = () => minimizePane(true);
+
 function drawPane() {
   const groups = alternate ? paneEvents.map((event, i) => ({start: i, end: i})) : foldEvents(paneEvents);
   const index = groups.findIndex(group => cursor <= group.end);
@@ -67,12 +89,14 @@ function drawPane() {
 
 function choose(provider) {
   alternate = false;
+  compact = provider !== 'claude' && (provider !== 'copilot' || window.innerWidth <= 700);
   for (const tab of byId('hosts').children) tab.setAttribute('aria-pressed', String(tab.dataset.host === provider));
   const sample = samples[provider];
   const pane = provider === 'claude';
   byId('pane').hidden = !pane;
   document.querySelector('footer').hidden = pane;
   action.disabled = false;
+  action.hidden = false;
   if (pane) {
     render({...sample, events: []}, true);
     byId('empty').hidden = true;
@@ -84,15 +108,16 @@ function choose(provider) {
       action.textContent = alternate ? 'Fold runs' : 'Expand runs';
       drawPane();
     };
-    drawPane();
+    minimizePane(true);
   } else if (provider === 'codex') {
     const redacted = {...sample, events: sample.events.map(({text, ...event}) => event)};
     render(redacted, true);
     action.textContent = 'Inspect sample messages';
     action.onclick = () => {
       alternate = !alternate;
+      if (alternate) compact = false;
       render(alternate ? sample : redacted);
-      byId('timing').textContent = alternate ? 'Snapshot · Sample text visible' : modes.codex;
+      byId('timing').textContent = alternate ? 'Thread panel · Sample text visible' : modes.codex;
       action.textContent = alternate ? 'Hide messages' : 'Inspect sample messages';
     };
   } else if (provider === 'antigravity') {
@@ -100,6 +125,7 @@ function choose(provider) {
     action.textContent = 'Choose search sample';
     action.onclick = () => {
       alternate = !alternate;
+      compact = true;
       render(alternate ? samples.alternate : sample, true);
       action.textContent = alternate ? 'Choose menu sample' : 'Choose search sample';
     };
@@ -127,10 +153,11 @@ byId('theme').onclick = event => {
 document.addEventListener('keydown', event => {
   if (byId('pane').hidden || event.metaKey || event.ctrlKey || event.altKey) return;
   const key = event.key.toLowerCase();
-  if (key === 'e') return action.click();
   const command = {arrowleft: 'k', arrowright: 'j', '[': 'p', ']': 'n', f: 'x'}[key] ?? key;
-  if (!/^[kjipnxr]$/.test(command)) return;
+  if (!/^[kjipnxre]$/.test(command)) return;
   event.preventDefault();
+  if (!byId('rail').hidden) minimizePane(false);
+  if (key === 'e') return action.click();
   document.querySelector(`[data-key="${command}"]`).click();
 });
 choose('copilot');

@@ -42,7 +42,7 @@ for (const host of ['copilot', 'claude', 'codex', 'antigravity']) {
     cpSync(join(shared, 'trail.mjs'), join(plugin, 'shared/trail.mjs'));
   } else {
     const dest = join(plugin, component[host] ?? '', 'shared');
-    cpSync(shared, dest, {recursive: true, filter: path => host !== 'copilot' || !path.endsWith('/snapshot.mjs')});
+    cpSync(shared, dest, {recursive: true, filter: path => host !== 'copilot' || !/\/(snapshot\.mjs|panel\.mjs|files\.js)$/.test(path)});
   }
   const contents = readdirSync(plugin, {recursive: true}).map(name => `faros-trail/${name}`);
   if (host === 'codex') {

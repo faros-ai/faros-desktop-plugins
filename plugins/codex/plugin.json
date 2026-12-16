@@ -1,9 +1,9 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "faros-trail",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "license": "LicenseRef-Faros-Proprietary",
-  "description": "Open a private snapshot of this local Codex thread.",
+  "description": "Follow a local rollout in a Codex thread panel or open a private browser snapshot.",
   "author": {"name": "Faros"},
   "extensions": {
     "com.openai": {

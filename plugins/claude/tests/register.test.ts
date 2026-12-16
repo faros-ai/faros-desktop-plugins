@@ -3,6 +3,7 @@ import {expect, mock, test} from 'claude-code/testing';
 test('the local command opens an inspectable pane without returning messages', async ($, on) => {
   mock.clock(on);
   on('session.start', () => ({cwd: '/fixture'}));
+  on('session.surfaces', () => ({value: ['terminal']}));
   on('command.register', ($, e) => ({value: {command: e.name}}));
   on('ui.open', () => ({value: {isPlaced: true}}));
   on('ui.panes', () => ({value: [

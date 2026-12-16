@@ -1,4 +1,5 @@
 import { buildTrail, classifyTool, foldEvents, testOutcome } from '../shared/trail.mjs';
+import { widgetSummary } from './widget.js';
 
 const PANE = 'faros-trail';
 const ROWS = 160;
@@ -63,6 +64,19 @@ function project(rows, compactions) {
   return { events, anchors, partial };
 }
 
+function local(info) {
+  return info && !info.deny && !info.isHosted && !info.isWorkspaceRemote;
+}
+
+function clearView(view) {
+  view.trail = view.tail = undefined;
+  view.runs = [];
+  view.anchors = [];
+  view.follow = true;
+  view.inspect = view.desktop = view.expanded = false;
+  view.compactions.clear();
+}
+
 async function refresh($, view) {
   if (view.closed || view.reading) return;
   view.reading = true;
@@ -72,29 +86,30 @@ async function refresh($, view) {
     const slot = panes.find(p => p.id === PANE);
     view.shown = slot?.isShown && slot.isPlaced;
     if (!view.shown) {
-      if (!slot) view.timer?.cancel();
+      if (!slot) {
+        view.timer?.cancel();
+        clearView(view);
+      }
       view.inspect = view.desktop = false;
       view.tail = undefined;
       return;
     }
 
-    const [id, info, usage] = await Promise.all([
+    const [id, info] = await Promise.all([
       $.session.id().catch(() => undefined),
-      $.session.info().catch(() => undefined),
-      $.session.usage().catch(() => undefined)
+      $.session.info().catch(() => undefined)
     ]);
     if (view.closed) return;
     if (view.id !== id) {
       view.id = id;
-      view.trail = undefined;
-      view.follow = true;
-      view.inspect = view.desktop = false;
-      view.compactions.clear();
+      clearView(view);
     }
-    if (info?.isHosted || info?.isWorkspaceRemote) {
-      view.trail = undefined;
-      throw new Error('Remote sessions are not supported');
+    if (!local(info) || (view.automatic && !id)) {
+      clearView(view);
+      throw new Error('No local session');
     }
+    const usage = await $.session.usage().catch(() => undefined);
+    if (view.closed) return;
     const mac = info?.platform === 'macos';
     const { tokens, window, percent } = usage?.context ?? {};
     const stamp = JSON.stringify([tokens, window, percent, mac]);
@@ -177,6 +192,21 @@ function draw(ui, event, view, redraw, close) {
   if (!view) return text('Run /faros-trail to view this session.');
   const { trail, cursor } = view;
   if (!trail) return text('Loading Faros Trail…');
+  if (event.props?.placement === 'widget') {
+    view.inspect = view.desktop = false;
+    const {heading, activity, detail, failures} = widgetSummary(trail, view.runs ?? [], event.props.bodyColumns);
+    const children = [text(heading, {size: 'caption', dimColor: true})];
+    if (activity.length) children.push(Box({
+      flexDirection: 'row',
+      children: activity.flatMap(({label, kind, outcome}, i) => {
+        const color = outcome === 'failed' ? 'error' : outcome === 'passed' ? 'success' : palette[kind] ?? 'text';
+        const item = text(label, {color, mono: true, bold: i === activity.length - 1, wrap: 'truncate'});
+        return i ? [text(' › ', {dimColor: true, mono: true}), item] : [item];
+      })
+    }));
+    if (detail) children.push(text(detail, {size: 'caption', color: failures ? 'error' : 'text'}));
+    return Box({flexDirection: 'column', children});
+  }
   const row = children => Box({ flexDirection: 'row', flexWrap: 'wrap', columnGap: 2, children });
   const button = (hotkey, label, action) => Button({
     key: hotkey, hotkey, plain: true, label,
@@ -278,18 +308,63 @@ function draw(ui, event, view, redraw, close) {
         Link({ href: download, label: 'Download for Mac' }));
     }
   }
-  footer.push(Button({ key: 'q', hotkey: 'q', plain: true, label: 'Close', onPress: close }));
+  footer.push(Button({ key: 'q', hotkey: 'q', plain: true, label: 'Close', onPress: () => {
+    if (!view.closed) return close();
+  } }));
   children.push(row(footer));
   return Box({ flexDirection: 'column', children });
 }
 
 export function register(on) {
   let pane;
+  let revision = 0;
+  let switching = false;
+  let parked;
+  const dismissed = new Set();
+
   function stop() {
+    revision++;
     if (!pane) return;
     pane.closed = true;
     pane.timer?.cancel();
+    clearView(pane);
     pane = undefined;
+  }
+
+  async function show($, automatic, id, reuse = false) {
+    stop();
+    parked = undefined;
+    const view = { id, automatic, follow: true, compactions: new Set() };
+    pane = view;
+    if (!reuse) {
+      try {
+        await $.ui.open(automatic
+          ? { id: PANE, title: 'Faros Trail', placement: 'widget' }
+          : { id: PANE, title: 'Faros Trail', focus: true, closeOnEscape: true, rows: 12, columns: 48 });
+      } catch {
+        if (view.closed) return;
+        stop();
+        $.ui.toast('Faros Trail could not open. Check pane access or use /faros-trail.');
+        return;
+      }
+    }
+    if (view.closed) return;
+    view.timer = $.clock.every(2500, () => refresh($, view));
+    await refresh($, view);
+    if (!automatic && !view.closed) dismissed.delete(view.id);
+  }
+
+  async function offerWidget($, surface) {
+    if (pane || switching) return;
+    const token = revision;
+    if (surface !== 'desktop' && !(await $.session.surfaces()).includes('desktop')) return;
+    const [id, info] = await Promise.all([
+      $.session.id().catch(() => undefined),
+      $.session.info().catch(() => undefined)
+    ]);
+    if (revision !== token || typeof id !== 'string' || !id || dismissed.has(id) || !local(info)) return;
+    // A detached surface keeps its pane. Resume its watch, not its placement.
+    await show($, true, id, parked === id);
   }
 
   on('session.start', async ($, e, next) => {
@@ -297,17 +372,27 @@ export function register(on) {
     await $.command.register({
       name: PANE, description: 'Inspect recent activity in this session', immediate: true
     });
-    return next(e);
+    const result = await next(e);
+    await offerWidget($, e.surface);
+    return result;
+  });
+  on('session.attach', { surface: 'desktop' }, async ($, e, next) => {
+    const result = await next(e);
+    await offerWidget($, e.surface);
+    return result;
+  });
+  on('session.detach', { surface: 'desktop' }, async ($, e, next) => {
+    const result = await next(e);
+    if (e.reason === 'end') return result;
+    const surfaces = await $.session.surfaces();
+    if (!surfaces.length || (!surfaces.includes('desktop') && (!pane || pane.automatic))) {
+      parked = pane?.id ?? parked;
+      stop();
+    }
+    return result;
   });
   on('command.run', { command: 'faros-trail' }, async ($) => {
-    stop();
-    const view = { follow: true, compactions: new Set() };
-    pane = view;
-    await $.ui.open({ id: PANE, title: 'Faros Trail', focus: true, closeOnEscape: true, rows: 12, columns: 48 });
-    if (!view.closed) {
-      view.timer = $.clock.every(2500, () => refresh($, view));
-      await refresh($, view);
-    }
+    await show($, false, pane?.id ?? parked);
     return {};
   });
   on('session.append', { door: 'compaction' }, async ($, e, next) => {
@@ -319,20 +404,48 @@ export function register(on) {
     }
     return next(e);
   });
-  on('session.load', ($, e, next) => {
-    if (pane) {
-      stop();
-      $.ui.invalidate('ui.render');
+  on('session.load', async ($, e, next) => {
+    // A clear or resume can fire session.end inside next, without another start.
+    switching = true;
+    const previous = pane;
+    if (previous) parked = previous.id;
+    stop();
+    if (previous) $.ui.invalidate('ui.render');
+    let result;
+    try {
+      result = await next(e);
+    } finally {
+      switching = false;
     }
+    if (previous && parked === previous.id && (result.skip !== undefined || result.id === previous.id)) {
+      if (previous.automatic) await offerWidget($);
+      else await show($, false, previous.id, true);
+    } else if (result.skip === undefined) {
+      parked = undefined;
+      await offerWidget($);
+    }
+    return result;
+  });
+  on('session.end', ($, e, next) => {
+    stop();
+    parked = undefined;
     return next(e);
   });
-  on('session.end', ($, e, next) => { stop(); return next(e); });
   on('ui.close', ($, e, next) => {
-    if (e.id === PANE) stop();
+    if (e.id === PANE) {
+      const id = pane?.id ?? parked;
+      if (id && e.origin?.kind !== 'unload') {
+        dismissed.add(id);
+        if (dismissed.size > ROWS) dismissed.delete(dismissed.values().next().value);
+      }
+      parked = undefined;
+      stop();
+    }
     return next(e);
   });
   on('ui.render', { component: 'Pane' }, async ($, e, next) => {
     if (e.requestId !== PANE) return next(e);
+    if (pane?.automatic && e.surface !== 'desktop') return next(e);
     return draw($.ui.resolve(e), e, pane,
       () => $.ui.invalidate('ui.render'), () => $.ui.close({ id: PANE }));
   });

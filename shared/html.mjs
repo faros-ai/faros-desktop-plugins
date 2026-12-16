@@ -8,19 +8,34 @@ const model = asset('./trail.mjs').replace(/^export /gm, '');
 export const viewerJs = asset('./view.js');
 const host = asset('./host.js');
 
-const transcriptPicker = `
-  <input id="file" type="file" accept=".jsonl,.ndjson" hidden>
-  <button id="choose">Choose local transcript</button>
-  <details id="locations" class="file-help" open>
+function filePicker(provider) {
+  const codex = provider === 'codex';
+  const guide = codex ? `
+    <summary>Find your Codex rollout</summary>
+    <p>Choose the <code>rollout-…-&lt;thread-id&gt;.jsonl</code> for this thread under
+    <code>~/.codex/sessions/YYYY/MM/DD/</code> or your custom Codex home’s sessions folder.
+    Check the thread ID, not the modification time. The panel cannot identify the open thread for you.</p>` : `
     <summary>Find transcript_full.jsonl</summary>
     <p>Replace <code>&lt;conversation-id&gt;</code> with the ID of the conversation you want. Open its logs folder and select <code>transcript_full.jsonl</code>.</p>
     <dl>
       <dt>App</dt><dd>~/.gemini/antigravity/brain/&lt;conversation-id&gt;/.system_generated/logs/</dd>
       <dt>CLI</dt><dd>~/.gemini/antigravity-cli/brain/&lt;conversation-id&gt;/.system_generated/logs/</dd>
       <dt>IDE</dt><dd>~/.gemini/antigravity-ide/brain/&lt;conversation-id&gt;/.system_generated/logs/</dd>
-    </dl>
-    <p>On Mac, press <kbd>Command + Shift + G</kbd> in the file picker for <strong>Go to Folder</strong> and paste the folder path. <kbd>Command + Shift + .</kbd> toggles hidden files.</p>
-  </details>`;
+    </dl>`;
+  return `
+    <div class="picker">
+      <input id="file" type="file" accept=".jsonl,.ndjson" hidden>
+      <button id="choose">Choose ${codex ? 'Codex rollout' : 'local transcript'}</button>
+      <button id="once" hidden>Snapshot only</button>
+      <button id="refresh" hidden>Refresh</button>
+      <button id="clear-file" hidden>Clear</button>
+    </div>
+    <p id="file-status" role="status"></p>
+    <details id="locations" class="file-help" open>
+      ${guide}
+      <p>On Mac, press <kbd>Command + Shift + G</kbd> in the file picker for <strong>Go to Folder</strong> and paste the folder path. <kbd>Command + Shift + .</kbd> toggles hidden files.</p>
+    </details>`;
+}
 
 const messagePicker = `
   <div class="file-help">
@@ -31,6 +46,7 @@ const messagePicker = `
 
 export function renderPage(trail, {pickerSource = '', app = false} = {}) {
   const nonce = randomBytes(18).toString('base64');
+  const picker = pickerSource && (app || trail.provider === 'antigravity');
   const policy = `default-src 'none'; base-uri 'none'; form-action 'none'; script-src 'nonce-${nonce}'; style-src 'unsafe-inline'; connect-src ${trail.live ? "'self'" : "'none'"}`;
   const state = JSON.stringify(trail, (key, value) =>
     trail.provider === 'codex' && key === 'text' ? undefined : value).replaceAll('<', '\\u003c');
@@ -41,12 +57,12 @@ export function renderPage(trail, {pickerSource = '', app = false} = {}) {
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta http-equiv="Content-Security-Policy" content="${policy}">
   <meta name="referrer" content="no-referrer">
-  <title>Faros · Session trail</title>
+  <title>Faros Trail</title>
   <style>${viewerCss}</style>
 </head>
 <body>
   ${trailMarkup({
-    header: pickerSource && trail.provider === 'antigravity' ? transcriptPicker : '',
+    header: picker ? filePicker(trail.provider) : '',
     inspector: pickerSource && trail.inspection ? messagePicker : ''
   })}
   <script nonce="${nonce}">
@@ -56,6 +72,7 @@ export function renderPage(trail, {pickerSource = '', app = false} = {}) {
   const initialTrail = ${state};
   const embeddedApp = ${!!app};
   ${viewerJs}
+  ${picker ? asset('./files.js') : ''}
   ${host}
   </script>
 </body>
@@ -81,14 +98,20 @@ export function trailMarkup({status = 'On this device', intro = '', header = '',
     <div id="activity" hidden>
       <section class="card" aria-label="Session map">
         <div class="controls">
+          <strong id="glance-title">Latest activity</strong>
           <div id="prompts">
             <button id="before" aria-label="Previous prompt" title="Previous prompt [">‹</button>
             <strong id="position"></strong>
             <button id="after" aria-label="Next prompt" title="Next prompt ]">›</button>
           </div>
           <button id="latest">Latest prompt</button>
+          <button id="layout" aria-controls="glance chart">Compact view</button>
         </div>
-        <div class="chart">
+        <div id="glance">
+          <div id="recent" aria-label="Recent activity"></div>
+          <strong id="last-event" role="status"></strong>
+        </div>
+        <div id="chart" class="chart">
           <div id="labels" aria-hidden="true"></div>
           <div id="viewport" role="group" aria-label="Events in order, not duration"><svg id="map" xmlns="http://www.w3.org/2000/svg"></svg></div>
         </div>

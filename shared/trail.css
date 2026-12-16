@@ -41,6 +41,7 @@ button:disabled { cursor: default; opacity: .45 }
   gap: 10px;
 }
 .topline, .section-heading, .controls { justify-content: space-between }
+.controls { flex-wrap: wrap; gap: 6px }
 .brand { color: var(--accent); font-size: 11px; font-weight: 720; letter-spacing: .13em }
 .brand span { opacity: .6 }
 .device { color: var(--positive); font-size: 12px; font-weight: 550; gap: 7px }
@@ -50,7 +51,10 @@ h1 { font-weight: 635; font-size: clamp(24px, 4vw, 37px); letter-spacing: -.043e
 .subtitle strong { font-weight: 575 }
 .subtitle span:not(:empty) { border-left: 1px solid var(--rule); padding-left: 14px }
 #notices:not(:empty) { margin-top: 12px; color: var(--accent); font-size: 13px }
-#choose { margin-top: 14px }
+.picker { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 14px }
+.picker button { font-size: 12px; padding: 6px 10px }
+#choose { color: var(--positive) }
+#file-status:not(:empty) { margin-top: 6px; color: var(--soft); font-size: 12px }
 .file-help { margin-top: 12px; color: var(--soft); font-size: 13px }
 .file-help summary, .file-help button, .file-help dt { color: var(--ink); font-weight: 580 }
 .file-help dl { display: grid; grid-template-columns: auto 1fr; gap: 7px 13px; margin: 12px 0 }
@@ -70,8 +74,31 @@ h1 { font-weight: 635; font-size: clamp(24px, 4vw, 37px); letter-spacing: -.043e
 #prompts { font-size: 13px; font-variant-numeric: tabular-nums }
 #position { font-weight: 590; text-align: center }
 #before, #after { font-size: 20px; padding: 0 9px 3px; line-height: 25px }
-#latest, #expand { padding: 5px; color: var(--soft); border: none; font-size: 12px }
+#latest, #expand, #layout { padding: 5px; color: var(--soft); border: none; font-size: 12px }
+#latest { margin-left: auto }
 #latest[aria-pressed=true] { color: var(--positive) }
+#layout { color: var(--ink); text-decoration: underline; text-underline-offset: 3px }
+#activity:not([data-compact=true]) :is(#glance, #glance-title),
+#activity[data-compact=true] :is(#prompts, #latest, .chart, #conversation, #inspector, #prev, #next),
+#activity[data-compact=true] nav:has(#handoff:empty), body:has(#activity[hidden]) #manual { display: none }
+#activity[data-compact=true] #handoff { margin: 14px 0 0 }
+#activity[data-compact=true] #handoff a { padding: 7px 11px; font-size: 12px }
+body:has(#activity[data-compact=true]:not([hidden])) h1 { display: none }
+body:has(#activity[data-compact=true]:not([hidden])) .subtitle { margin-top: 12px }
+#glance-title { font-size: 13px }
+#recent { display: flex; flex-wrap: wrap; gap: 5px; margin: 12px 0 }
+#recent button {
+  background: var(--block);
+  border: 0;
+  border-radius: 6px;
+  padding: 5px 9px;
+  color: #14142a;
+  font-size: 12px;
+  font-weight: 650;
+}
+#recent button:hover { filter: brightness(1.1) }
+#last-event { font-size: 13px; font-variant-numeric: tabular-nums }
+#activity[data-compact=true] .moments { margin-top: 12px }
 .chart { display: flex; align-items: flex-start; margin: 15px -4px 0 0 }
 #labels { width: 74px; flex: none; position: relative; white-space: nowrap; font-size: 12px; font-weight: 550; color: var(--soft) }
 #labels span { position: absolute; transform: translateY(-50%) }
@@ -84,15 +111,17 @@ h1 { font-weight: 635; font-size: clamp(24px, 4vw, 37px); letter-spacing: -.043e
 .child { fill: var(--violet) }
 .dot { fill: var(--ink) }
 .ring { stroke: var(--ink); stroke-width: 1.4; fill: none }
-.block.read { fill: #58d1cc }
-.block.search { fill: #6acedf }
-.block.edit { fill: #88afff }
-.block.check { fill: #ffd181 }
-.block.failed, .block.error { fill: #ff8893 }
-.block.passed { fill: #7ee4b9 }
-.block.reply { fill: #c2bfdc }
-.block.tool { fill: #c1cbe2 }
-.block.compact { fill: #cfb5ff }
+.block { fill: var(--block) }
+.block.read { --block: #58d1cc }
+.block.search { --block: #6acedf }
+.block.edit { --block: #88afff }
+.block.check { --block: #ffd181 }
+.block.failed, .block.error { --block: #ff8893 }
+.block.passed { --block: #7ee4b9 }
+.block.reply { --block: #c2bfdc }
+.block.tool { --block: #c1cbe2 }
+.block.compact, .block.subagent { --block: #cfb5ff }
+.block.prompt { --block: #f4f1ff }
 .icon { stroke: #13152a; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; fill: none }
 .block-label, .tick { font-size: 12px; text-anchor: middle; user-select: none }
 .block-label { fill: #14142a; font-weight: 650 }

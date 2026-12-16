@@ -2,6 +2,7 @@ import {createHash} from 'node:crypto';
 import {cpSync, mkdirSync, readFileSync, writeFileSync} from 'node:fs';
 import {buildTrail, classifyTool, foldEvents} from '../shared/trail.mjs';
 import {trailMarkup, viewerCss, viewerJs} from '../shared/html.mjs';
+import {widgetSummary} from '../plugins/claude/hooks/widget.js';
 
 const check = classifyTool('bash', {command: 'node --test'});
 const start = Date.UTC(2026, 10, 10, 10, 23, 41);
@@ -64,7 +65,15 @@ const content = trailMarkup({
     <button id="sample-action"></button><button id="reset">Reset</button>
   </div>
   <section id="pane" hidden aria-label="Claude Code pane illustration">
-    <div class="terminal">
+    <div id="rail">
+      <div class="topline"><strong>Activity panel</strong><span>Illustration</span></div>
+      <div class="widget">
+        <div class="topline"><strong>Faros Trail</strong><button id="restore">Expand</button></div>
+        <p id="widget-heading"></p><div id="widget-steps"></div><p id="widget-status"></p>
+      </div>
+    </div>
+    <div class="terminal" hidden>
+      <button id="minimize">Minimize</button>
       <strong>Faros · Session trail</strong>
       <p id="context"></p>
       <div id="lanes"></div>
@@ -77,7 +86,7 @@ const content = trailMarkup({
         <button data-key="r">Retries</button>
       </div>
     </div>
-    <p>Browser illustration, not a running Claude Code session. In the native pane, X jumps to failures and F toggles follow.</p>
+    <p>Browser illustration, not a running Claude Code session. Expand for details. In the native pane, X jumps to failures and F toggles follow.</p>
   </section>`
 });
 
@@ -86,6 +95,7 @@ const script = `'use strict';
 const samples = ${JSON.stringify(samples).replaceAll('<', '\\u003c')};
 const initialTrail = samples.copilot;
 ${foldEvents.toString()}
+${widgetSummary.toString()}
 ${viewerJs}
 ${asset('./preview-client.js')}`;
 const digest = createHash('sha256').update(script).digest('base64');

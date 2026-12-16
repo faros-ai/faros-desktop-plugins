@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; form-action 'none'; connect-src 'none'; script-src 'sha256-NA6KOgaJ9uY8e0eg5fodFYPn29tPAie6JE2mpLPFjyM='; style-src 'unsafe-inline'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; form-action 'none'; connect-src 'none'; script-src 'sha256-WWoHByOjFDMHmFsMmwARLfXbxVnNykRDU8LxeN1lPWU='; style-src 'unsafe-inline'">
   <title>Faros Trail · Offline demo</title>
   <style>:root {
   color-scheme: light dark;
@@ -48,6 +48,7 @@ button:disabled { cursor: default; opacity: .45 }
   gap: 10px;
 }
 .topline, .section-heading, .controls { justify-content: space-between }
+.controls { flex-wrap: wrap; gap: 6px }
 .brand { color: var(--accent); font-size: 11px; font-weight: 720; letter-spacing: .13em }
 .brand span { opacity: .6 }
 .device { color: var(--positive); font-size: 12px; font-weight: 550; gap: 7px }
@@ -57,7 +58,10 @@ h1 { font-weight: 635; font-size: clamp(24px, 4vw, 37px); letter-spacing: -.043e
 .subtitle strong { font-weight: 575 }
 .subtitle span:not(:empty) { border-left: 1px solid var(--rule); padding-left: 14px }
 #notices:not(:empty) { margin-top: 12px; color: var(--accent); font-size: 13px }
-#choose { margin-top: 14px }
+.picker { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 14px }
+.picker button { font-size: 12px; padding: 6px 10px }
+#choose { color: var(--positive) }
+#file-status:not(:empty) { margin-top: 6px; color: var(--soft); font-size: 12px }
 .file-help { margin-top: 12px; color: var(--soft); font-size: 13px }
 .file-help summary, .file-help button, .file-help dt { color: var(--ink); font-weight: 580 }
 .file-help dl { display: grid; grid-template-columns: auto 1fr; gap: 7px 13px; margin: 12px 0 }
@@ -77,8 +81,31 @@ h1 { font-weight: 635; font-size: clamp(24px, 4vw, 37px); letter-spacing: -.043e
 #prompts { font-size: 13px; font-variant-numeric: tabular-nums }
 #position { font-weight: 590; text-align: center }
 #before, #after { font-size: 20px; padding: 0 9px 3px; line-height: 25px }
-#latest, #expand { padding: 5px; color: var(--soft); border: none; font-size: 12px }
+#latest, #expand, #layout { padding: 5px; color: var(--soft); border: none; font-size: 12px }
+#latest { margin-left: auto }
 #latest[aria-pressed=true] { color: var(--positive) }
+#layout { color: var(--ink); text-decoration: underline; text-underline-offset: 3px }
+#activity:not([data-compact=true]) :is(#glance, #glance-title),
+#activity[data-compact=true] :is(#prompts, #latest, .chart, #conversation, #inspector, #prev, #next),
+#activity[data-compact=true] nav:has(#handoff:empty), body:has(#activity[hidden]) #manual { display: none }
+#activity[data-compact=true] #handoff { margin: 14px 0 0 }
+#activity[data-compact=true] #handoff a { padding: 7px 11px; font-size: 12px }
+body:has(#activity[data-compact=true]:not([hidden])) h1 { display: none }
+body:has(#activity[data-compact=true]:not([hidden])) .subtitle { margin-top: 12px }
+#glance-title { font-size: 13px }
+#recent { display: flex; flex-wrap: wrap; gap: 5px; margin: 12px 0 }
+#recent button {
+  background: var(--block);
+  border: 0;
+  border-radius: 6px;
+  padding: 5px 9px;
+  color: #14142a;
+  font-size: 12px;
+  font-weight: 650;
+}
+#recent button:hover { filter: brightness(1.1) }
+#last-event { font-size: 13px; font-variant-numeric: tabular-nums }
+#activity[data-compact=true] .moments { margin-top: 12px }
 .chart { display: flex; align-items: flex-start; margin: 15px -4px 0 0 }
 #labels { width: 74px; flex: none; position: relative; white-space: nowrap; font-size: 12px; font-weight: 550; color: var(--soft) }
 #labels span { position: absolute; transform: translateY(-50%) }
@@ -91,15 +118,17 @@ h1 { font-weight: 635; font-size: clamp(24px, 4vw, 37px); letter-spacing: -.043e
 .child { fill: var(--violet) }
 .dot { fill: var(--ink) }
 .ring { stroke: var(--ink); stroke-width: 1.4; fill: none }
-.block.read { fill: #58d1cc }
-.block.search { fill: #6acedf }
-.block.edit { fill: #88afff }
-.block.check { fill: #ffd181 }
-.block.failed, .block.error { fill: #ff8893 }
-.block.passed { fill: #7ee4b9 }
-.block.reply { fill: #c2bfdc }
-.block.tool { fill: #c1cbe2 }
-.block.compact { fill: #cfb5ff }
+.block { fill: var(--block) }
+.block.read { --block: #58d1cc }
+.block.search { --block: #6acedf }
+.block.edit { --block: #88afff }
+.block.check { --block: #ffd181 }
+.block.failed, .block.error { --block: #ff8893 }
+.block.passed { --block: #7ee4b9 }
+.block.reply { --block: #c2bfdc }
+.block.tool { --block: #c1cbe2 }
+.block.compact, .block.subagent { --block: #cfb5ff }
+.block.prompt { --block: #f4f1ff }
 .icon { stroke: #13152a; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; fill: none }
 .block-label, .tick { font-size: 12px; text-anchor: middle; user-select: none }
 .block-label { fill: #14142a; font-weight: 650 }
@@ -206,6 +235,15 @@ details a { display: inline-block; color: var(--ink); margin: 0 16px 10px 0; tex
 #sample-action { color: var(--positive) }
 kbd { padding: 2px 5px; color: var(--ink); border: 1px solid var(--rule); border-radius: 5px }
 #pane { margin-top: 24px }
+#rail { max-width: 375px; padding: 14px; margin: 0 auto 16px; border: 1px solid var(--rule); border-radius: 14px }
+#rail span, #widget-heading { color: var(--soft); font-size: 12px }
+.widget { margin-top: 12px; padding: 14px; border-radius: 10px; background: var(--panel) }
+#widget-steps { color: var(--soft); margin: 7px 0; font: 13px/1.7 ui-monospace, monospace }
+#widget-steps strong { color: var(--ink) }
+#widget-steps .failed, #widget-status { color: var(--accent) }
+#widget-steps .passed { color: var(--positive) }
+#widget-status { font-size: 12px }
+#minimize { float: right }
 .terminal {
   font: 14px/1.8 ui-monospace, Menlo, monospace;
   border: 1px solid var(--rule);
@@ -263,7 +301,15 @@ kbd { padding: 2px 5px; color: var(--ink); border: 1px solid var(--rule); border
     <button id="sample-action"></button><button id="reset">Reset</button>
   </div>
   <section id="pane" hidden aria-label="Claude Code pane illustration">
-    <div class="terminal">
+    <div id="rail">
+      <div class="topline"><strong>Activity panel</strong><span>Illustration</span></div>
+      <div class="widget">
+        <div class="topline"><strong>Faros Trail</strong><button id="restore">Expand</button></div>
+        <p id="widget-heading"></p><div id="widget-steps"></div><p id="widget-status"></p>
+      </div>
+    </div>
+    <div class="terminal" hidden>
+      <button id="minimize">Minimize</button>
       <strong>Faros · Session trail</strong>
       <p id="context"></p>
       <div id="lanes"></div>
@@ -276,21 +322,27 @@ kbd { padding: 2px 5px; color: var(--ink); border: 1px solid var(--rule); border
         <button data-key="r">Retries</button>
       </div>
     </div>
-    <p>Browser illustration, not a running Claude Code session. In the native pane, X jumps to failures and F toggles follow.</p>
+    <p>Browser illustration, not a running Claude Code session. Expand for details. In the native pane, X jumps to failures and F toggles follow.</p>
   </section>
     </header>
     <section id="empty" hidden><h2 id="emptyTitle"></h2><p id="emptyBody"></p></section>
     <div id="activity" hidden>
       <section class="card" aria-label="Session map">
         <div class="controls">
+          <strong id="glance-title">Latest activity</strong>
           <div id="prompts">
             <button id="before" aria-label="Previous prompt" title="Previous prompt [">‹</button>
             <strong id="position"></strong>
             <button id="after" aria-label="Next prompt" title="Next prompt ]">›</button>
           </div>
           <button id="latest">Latest prompt</button>
+          <button id="layout" aria-controls="glance chart">Compact view</button>
         </div>
-        <div class="chart">
+        <div id="glance">
+          <div id="recent" aria-label="Recent activity"></div>
+          <strong id="last-event" role="status"></strong>
+        </div>
+        <div id="chart" class="chart">
           <div id="labels" aria-hidden="true"></div>
           <div id="viewport" role="group" aria-label="Events in order, not duration"><svg id="map" xmlns="http://www.w3.org/2000/svg"></svg></div>
         </div>
@@ -341,6 +393,33 @@ function foldEvents(events) {
   }
   return runs;
 }
+function widgetSummary(trail, runs, columns = 36) {
+  const {events} = trail;
+  const status = trail.unavailable ? 'Unavailable' : trail.stale ? 'Stale' : 'Live';
+  const count = (n, name) => `${n} ${name}${n === 1 ? '' : 's'}`;
+  const activity = [];
+  let room = columns;
+  for (let i = runs.length - 1; i >= 0 && activity.length < 6; i--) {
+    const {start, end} = runs[i];
+    const {kind, test, outcome, retry} = events[end];
+    const name = kind === 'prompt' ? 'You' : test ? 'Test' : kind[0].toUpperCase() + kind.slice(1);
+    const label = (retry ? '↻ ' : '') + name + (end > start ? ` ×${end - start + 1}` : '')
+      + (outcome === 'failed' ? ' ×' : outcome === 'passed' ? ' ✓' : '');
+    if (activity.length && label.length > room) break;
+    activity.unshift({label, kind, outcome});
+    room -= label.length + 3;
+  }
+  const prompts = events.filter(event => event.kind === 'prompt').length;
+  const failures = events.filter(event => event.outcome === 'failed').length;
+  return {
+    heading: [status, trail.partial && 'Partial', events.length && count(events.length, 'event')].filter(Boolean).join(' · '),
+    activity,
+    failures,
+    detail: trail.unavailable ? 'Check local session access.' : events.length
+      ? [failures && count(failures, 'failure'), prompts && count(prompts, 'prompt')].filter(Boolean).join(' · ')
+      : 'No activity yet'
+  };
+}
 const byId = id => document.getElementById(id);
 const names = {copilot: 'GitHub Copilot', claude: 'Claude Code', codex: 'Codex', antigravity: 'Antigravity'};
 const labels = {
@@ -367,6 +446,7 @@ const matches = {fail: isFailure, retry: event => event.retry, compact: event =>
 const momentNames = {fail: 'Failures', retry: 'Retries', compact: 'Compactions'};
 
 let state = initialTrail;
+let compact = false;
 let selected = 0;
 let following = true;
 let promptIndexes = [];
@@ -624,10 +704,42 @@ function showConversation(start, end) {
   if (key?.startsWith('row-') || key?.startsWith('toggle-')) restoreFocus(key);
 }
 
+function drawGlance() {
+  const recent = byId('recent');
+  const key = document.activeElement?.dataset.focus;
+  recent.replaceChildren();
+  for (const {start, end} of runs.slice(-6)) {
+    const event = state.events[end];
+    const color = isFailure(event) ? 'failed' : event.outcome === 'passed' ? 'passed' : event.kind;
+    const chip = node('button', eventLabel(event, end - start + 1), `block ${color}`);
+    chip.dataset.event = end;
+    chip.dataset.focus = `recent-${event.seq}`;
+    chip.title = describe(event);
+    recent.append(chip);
+  }
+  if (key?.startsWith('recent-')) {
+    (recent.querySelector(`[data-focus="${key}"]`) ?? byId('layout')).focus({preventScroll: true});
+  }
+  const last = state.events.at(-1);
+  const latest = byId('last-event');
+  latest.className = isFailure(last) ? 'failure' : '';
+  latest.textContent = describe(last) === label(last) ? '' : describe(last);
+}
+
 function select(index, follow = false) {
   if (index < 0 || index >= state.events.length) return;
   selected = index;
   following = follow;
+  if (!following) compact = false;
+  byId('activity').dataset.compact = String(compact);
+  byId('layout').textContent = compact ? 'Full trail' : 'Compact view';
+  if (compact) {
+    byId('rows').replaceChildren();
+    byId('map').replaceChildren();
+    byId('headline').textContent = byId('detail').textContent = '';
+    drawGlance();
+    return;
+  }
   const pos = promptIndexes.findLastIndex(i => i <= selected);
   const start = promptIndexes[pos] ?? 0;
   const end = promptIndexes[pos + 1] ?? state.events.length;
@@ -637,6 +749,7 @@ function select(index, follow = false) {
   byId('latest').textContent = state.live ? following ? 'Following latest' : 'Follow latest' : 'Latest prompt';
   byId('latest').hidden = !state.live && !promptIndexes.length;
   if (state.live) byId('latest').setAttribute('aria-pressed', String(following));
+  else byId('latest').removeAttribute('aria-pressed');
   byId('prev').disabled = index === 0;
   byId('next').disabled = index === state.events.length - 1;
   drawMap(true);
@@ -675,9 +788,14 @@ function render(next, reset = false) {
   if (empty) {
     const picking = byId('file') && !state.unavailable && !state.captured;
     byId('emptyTitle').textContent = picking ? 'Only this view reads the file' : state.unavailable ? 'Trail unavailable' : 'No activity yet';
-    byId('emptyBody').textContent = picking ? 'A file selection does not verify a session ID. Don’t pick a transcript by modification time.' :
-      state.unavailable ? byId('file') ? 'Choose a supported local Antigravity transcript.' : 'No verified session history is available. Check local host access.' :
+    byId('emptyBody').textContent = picking ? 'Choose one file yourself. Its contents stay in this view and are not sent to the model.' :
+      state.unavailable ? 'No verified session history is available. Check local host access.' :
         state.live ? 'This view will update when the host reports activity.' : 'No supported events in this snapshot.';
+    byId('recent').replaceChildren();
+    byId('last-event').textContent = byId('usage').textContent = byId('when').textContent = '';
+    byId('position').textContent = '';
+    byId('expand').onclick = null;
+    for (const key of Object.keys(matches)) byId(key).textContent = '';
     byId('rows').replaceChildren();
     byId('map').replaceChildren();
     byId('headline').textContent = byId('detail').textContent = '';
@@ -708,10 +826,19 @@ byId('next').onclick = () => select(selected + 1);
 byId('before').onclick = () => select(promptIndexes[promptIndexes.findLastIndex(i => i <= selected) - 1] ?? -1);
 byId('after').onclick = () => select(promptIndexes.find(i => i > selected) ?? -1);
 byId('latest').onclick = () => state.live && following ? select(selected) : latest();
+byId('layout').onclick = () => {
+  compact = !compact;
+  if (compact) latest();
+  else select(selected, following);
+};
 for (const key of Object.keys(matches)) byId(key).onclick = () => nextMoment(key);
 document.addEventListener('click', event => {
   const button = event.target.closest('[data-event]');
-  if (button) select(Number(button.dataset.event));
+  if (button) {
+    const fromCompact = compact;
+    select(Number(button.dataset.event));
+    if (fromCompact) byId('layout').focus({preventScroll: true});
+  }
 });
 document.addEventListener('keydown', event => {
   if (event.altKey || event.metaKey || event.ctrlKey || event.shiftKey || !state.events.length) return;
@@ -728,12 +855,12 @@ document.addEventListener('keydown', event => {
   event.preventDefault();
 });
 
-new ResizeObserver(() => { if (state.events.length) drawMap(true); }).observe(byId('viewport'));
+new ResizeObserver(() => { if (state.events.length && !compact) drawMap(true); }).observe(byId('viewport'));
 
 const modes = {
   copilot: 'Canvas · Simulated live events',
-  claude: 'Native pane · Browser illustration',
-  codex: 'Snapshot · Message text hidden',
+  claude: 'Activity panel · Browser illustration',
+  codex: 'Thread panel · Sample rollout',
   antigravity: 'Side pane · Sample transcript'
 };
 const action = byId('sample-action');
@@ -743,11 +870,33 @@ function updateTime() {
   byId('timing').textContent = modes[state.provider];
 }
 
-// Illustrate the terminal's compact lanes and controls without invoking a mod.
+// Use the native widget's projection without invoking a mod.
 const paneEvents = samples.claude.events;
 const panePrompts = paneEvents.flatMap((event, i) => event.kind === 'prompt' ? [i] : []);
 let cursor;
 let inspecting;
+function minimizePane(minimized) {
+  byId('rail').hidden = !minimized;
+  document.querySelector('.terminal').hidden = minimized;
+  action.hidden = minimized;
+  inspecting = false;
+  if (minimized) {
+    const summary = widgetSummary(samples.claude, foldEvents(paneEvents), 36);
+    byId('widget-heading').textContent = summary.heading;
+    const steps = byId('widget-steps');
+    steps.replaceChildren();
+    summary.activity.forEach(({kind, label, outcome}, i) => {
+      if (i) steps.append(' › ');
+      steps.append(node('strong', label, outcome ?? kind));
+    });
+    byId('widget-status').textContent = summary.detail;
+  } else {
+    drawPane();
+  }
+}
+byId('restore').onclick = () => minimizePane(false);
+byId('minimize').onclick = () => minimizePane(true);
+
 function drawPane() {
   const groups = alternate ? paneEvents.map((event, i) => ({start: i, end: i})) : foldEvents(paneEvents);
   const index = groups.findIndex(group => cursor <= group.end);
@@ -799,12 +948,14 @@ function drawPane() {
 
 function choose(provider) {
   alternate = false;
+  compact = provider !== 'claude' && (provider !== 'copilot' || window.innerWidth <= 700);
   for (const tab of byId('hosts').children) tab.setAttribute('aria-pressed', String(tab.dataset.host === provider));
   const sample = samples[provider];
   const pane = provider === 'claude';
   byId('pane').hidden = !pane;
   document.querySelector('footer').hidden = pane;
   action.disabled = false;
+  action.hidden = false;
   if (pane) {
     render({...sample, events: []}, true);
     byId('empty').hidden = true;
@@ -816,15 +967,16 @@ function choose(provider) {
       action.textContent = alternate ? 'Fold runs' : 'Expand runs';
       drawPane();
     };
-    drawPane();
+    minimizePane(true);
   } else if (provider === 'codex') {
     const redacted = {...sample, events: sample.events.map(({text, ...event}) => event)};
     render(redacted, true);
     action.textContent = 'Inspect sample messages';
     action.onclick = () => {
       alternate = !alternate;
+      if (alternate) compact = false;
       render(alternate ? sample : redacted);
-      byId('timing').textContent = alternate ? 'Snapshot · Sample text visible' : modes.codex;
+      byId('timing').textContent = alternate ? 'Thread panel · Sample text visible' : modes.codex;
       action.textContent = alternate ? 'Hide messages' : 'Inspect sample messages';
     };
   } else if (provider === 'antigravity') {
@@ -832,6 +984,7 @@ function choose(provider) {
     action.textContent = 'Choose search sample';
     action.onclick = () => {
       alternate = !alternate;
+      compact = true;
       render(alternate ? samples.alternate : sample, true);
       action.textContent = alternate ? 'Choose menu sample' : 'Choose search sample';
     };
@@ -859,10 +1012,11 @@ byId('theme').onclick = event => {
 document.addEventListener('keydown', event => {
   if (byId('pane').hidden || event.metaKey || event.ctrlKey || event.altKey) return;
   const key = event.key.toLowerCase();
-  if (key === 'e') return action.click();
   const command = {arrowleft: 'k', arrowright: 'j', '[': 'p', ']': 'n', f: 'x'}[key] ?? key;
-  if (!/^[kjipnxr]$/.test(command)) return;
+  if (!/^[kjipnxre]$/.test(command)) return;
   event.preventDefault();
+  if (!byId('rail').hidden) minimizePane(false);
+  if (key === 'e') return action.click();
   document.querySelector(`[data-key="${command}"]`).click();
 });
 choose('copilot');

@@ -1,15 +1,21 @@
 let appReady = false;
 let appId = 1;
 let generation = 0;
+let invocation;
+let snapshotTimer;
+const resetPicker = byId('file') ? bindPicker() : null;
 
 function updateTime() {
   const old = !state.live && Date.now() - state.capturedAt > 15 * 60 * 1000;
-  const mode = state.live && !state.stale ? 'Live' : 'Snapshot';
-  byId('timing').textContent = `${mode} · ${clock(state.capturedAt)}`;
+  const mode = state.paused ? 'Paused' : state.live && !state.stale ? 'Live' : 'Snapshot';
+  byId('timing').textContent = resetPicker && !state.captured ? 'Choose a file' : `${mode} · ${clock(state.capturedAt)}`;
   byId('timing').title = new Date(state.capturedAt).toLocaleString();
   const notices = [];
   if (state.partial) notices.push('Partial history · Showing available events only.');
-  if (state.stale || old) notices.push(state.live ? 'Disconnected · Reopen for live updates.' : 'This snapshot may be out of date. Reopen to refresh.');
+  if (state.stale || old && (!resetPicker || state.captured)) {
+    notices.push(state.live ? 'Disconnected · Reopen for live updates.' : resetPicker
+      ? 'This snapshot may be out of date. Reselect the file to refresh.' : 'This snapshot may be out of date. Reopen to refresh.');
+  }
   byId('notices').textContent = notices.join(' ');
 }
 
@@ -48,17 +54,24 @@ if (embeddedApp && window.parent !== window) {
       appReady = true;
       sendApp({method: 'ui/notifications/initialized', params: {}});
     }
-    const theme = message.result?.hostContext?.theme ?? message.params?.theme;
+    const context = message.result?.hostContext ?? message.params;
+    const theme = context?.theme;
     if (theme === 'light' || theme === 'dark') document.documentElement.dataset.colorMode = theme;
-    // Antigravity can reuse a mounted tab for a different conversation.
-    if (message.method === 'ui/notifications/tool-input' || message.method === 'ui/resource-teardown') {
-      generation++;
-      render(initialTrail, true);
+    // Some hosts keep the tab mounted across invocations. A new invocation
+    // can only clear a selection, never supply a file or bind a session.
+    const next = context?.toolInfo?.id;
+    if (message.method === 'ui/notifications/tool-input' ||
+        (next !== undefined && invocation !== undefined && next !== invocation)) resetPicker?.();
+    if (next !== undefined) invocation = next;
+    if (message.method === 'ui/resource-teardown') {
+      resetPicker?.();
+      clearInterval(snapshotTimer);
+      sendApp({id: message.id, result: {}});
     }
-    if (message.method === 'ui/resource-teardown') sendApp({id: message.id, result: {}});
   });
   sendApp({id: 1, method: 'ui/initialize', params: {
-    protocolVersion: '2026-01-26', appInfo: {name: 'faros-trail', version: '1.0.0'}, appCapabilities: {}
+    protocolVersion: '2026-01-26', appInfo: {name: 'faros-trail', version: '1.1.0'},
+    appCapabilities: {availableDisplayModes: ['inline', 'fullscreen']}
   }});
 }
 
@@ -100,43 +113,7 @@ if (byId('rollout')) {
   window.addEventListener('pagehide', hideMessages);
 }
 
-if (byId('file')) {
-  byId('choose').onclick = () => byId('file').click();
-  byId('file').onchange = async () => {
-    const file = byId('file').files[0];
-    if (!file) return;
-    const current = ++generation;
-    byId('file').value = '';
-    render(initialTrail, true);
-    try {
-      const start = Math.max(0, file.size - 8 * 1024 * 1024);
-      const lines = (await file.slice(start).text()).split('\n');
-      if (current !== generation) return;
-      if (start) lines.shift();
-      let partial = start > 0 || lines.length > 5000;
-      const records = [];
-      for (const line of lines.slice(-5000)) {
-        if (!line.trim()) continue;
-        try {
-          records.push(JSON.parse(line));
-        } catch {
-          records.push(null);
-          partial = true;
-        }
-      }
-      const parsed = parseAntigravity(records);
-      const trail = buildTrail({
-        provider: 'antigravity', mac: !!initialTrail.links, events: parsed.events, usage: parsed.usage,
-        partial: partial || parsed.partial, unavailable: !records.length || !!parsed.unavailable
-      });
-      byId('locations').open = !trail.events.length;
-      render({...trail, captured: true}, true);
-    } catch {
-      if (current === generation) render({...initialTrail, unavailable: true}, true);
-    }
-  };
-}
-
+compact = embeddedApp || (initialTrail.live && window.innerWidth <= 700);
 desktop(initialTrail.links);
 render(initialTrail, true);
 if (state.live) {
@@ -149,5 +126,6 @@ if (state.live) {
   };
   window.addEventListener('pagehide', () => stream.close(), {once: true});
 } else {
-  setInterval(updateTime, 60000);
+  snapshotTimer = setInterval(updateTime, 60000);
+  window.addEventListener('pagehide', () => clearInterval(snapshotTimer), {once: true});
 }

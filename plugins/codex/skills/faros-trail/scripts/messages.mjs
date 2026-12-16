@@ -14,7 +14,7 @@ export function codexWindow(text) {
       partial = true;
     }
   }
-  return {records, partial};
+  return {records, partial, windowed: lines.length > 10000};
 }
 
 function internal(item) {

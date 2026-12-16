@@ -10,17 +10,18 @@ const assistant = (uuid, toolUses, text = '') => ({ uuid, role: 'assistant', tex
 
 function host(rows = []) {
   const state = {
-    id: 'native/id ?', info: { platform: 'macos' }, rows, reads: [], timers: new Set(), renders: 0
+    id: 'native/id ?', info: { platform: 'macos' }, rows, reads: [], timers: new Set(), renders: 0,
+    surfaces: [], opens: [], usageReads: 0, toasts: []
   };
   const handlers = new Map();
   register((name, match, fn) => {
     if (!fn) [match, fn] = [{}, match];
     handlers.set(name, { match, fn });
   });
-  const emit = async (name, event = {}) => {
+  const emit = async (name, event = {}, next = async e => e) => {
     const hook = handlers.get(name);
     if (!hook || !Object.entries(hook.match).every(([key, value]) => event[key] === value)) return event;
-    return hook.fn(api, event, async e => e);
+    return hook.fn(api, event, next);
   };
   const elements = Object.fromEntries(['Box', 'Text', 'Button', 'Link'].map(type =>
     [type, props => ({ type, ...props })]));
@@ -33,8 +34,12 @@ function host(rows = []) {
       }
     },
     session: {
+      surfaces: async () => state.surfaces,
       id: async () => state.id,
-      usage: async () => ({ context: { tokens: 10, window: 100, percent: 10 } }),
+      usage: async () => {
+        state.usageReads++;
+        return { context: { tokens: 10, window: 100, percent: 10 } };
+      },
       info: async () => state.info,
       messages: async range => {
         state.reads.push(range);
@@ -44,17 +49,21 @@ function host(rows = []) {
     },
     ui: {
       open: async options => {
+        state.opens.push(options);
+        if (state.refuse) throw new Error('private failure detail');
         state.open = { ...options, isShown: true, isPlaced: true };
+        if (state.opening) return state.opening;
         return { isPlaced: true };
       },
-      close: async ({ id }) => emit('ui.close', { id }),
+      close: async ({ id }) => emit('ui.close', { id, origin: {kind: 'plugin'} }),
       panes: async () => state.open ? [state.open] : [],
+      toast: message => state.toasts.push(message),
       resolve: () => elements,
       invalidate: name => { assert.equal(name, 'ui.render'); state.renders++; }
     }
   };
-  const draw = async (surface = 'terminal') => {
-    const tree = await emit('ui.render', { component: 'Pane', requestId: pane, props: { bodyColumns: 46 }, surface });
+  const draw = async (surface = 'terminal', props = {}) => {
+    const tree = await emit('ui.render', { component: 'Pane', requestId: pane, props: { bodyColumns: 46, ...props }, surface });
     const controls = new Map();
     const links = [];
     function read(node) {
@@ -74,8 +83,156 @@ function host(rows = []) {
   };
   const tick = () => Promise.all([...state.timers].map(fn => fn()));
   const open = () => emit('command.run', { command: pane, origin: { kind: 'composer' } });
-  return { state, emit, draw, open, press, tick };
+  const widget = () => draw('desktop', {placement: 'widget', anchoredEdges: [], bodyColumns: 32});
+  const attach = () => emit('session.attach', { surface: 'desktop', clientId: 'local' }, e => {
+    state.surfaces = ['desktop'];
+    return {clientId: e.clientId};
+  });
+  return { state, emit, draw, open, press, tick, widget, attach };
 }
+
+test('a local Desktop opens once without focus; the widget follows new activity, never the inspector', async () => {
+  const h = host([user('q', 'PRIVATE request'), assistant('a', [
+    {tool: 'Read', tool_use_id: 'a'}, {tool: 'Read', tool_use_id: 'b'}
+  ])]);
+  await h.emit('session.start', {surface: 'desktop', isInteractive: false});
+  await h.attach();
+  assert.deepEqual(h.state.opens, [{id: pane, title: 'Faros Trail', placement: 'widget'}]);
+  assert.equal(h.state.timers.size, 1);
+  const compact = await h.widget();
+  assert.match(compact.text, /Live · 3 events.*You.*Read ×2.*1 prompt/);
+  assert.equal(compact.controls.size, 0);
+  assert.deepEqual(compact.links, []);
+  const expanded = await h.press('i', 'desktop');
+  assert.match(expanded.text, /PRIVATE request/);
+  assert.ok(expanded.controls.has('f') && expanded.controls.has('q'));
+  h.state.rows.push(assistant('test', [
+    {tool: 'Bash', tool_use_id: 'c', input: {command: 'npm test'}, isError: true, text: 'PRIVATE result'}
+  ]));
+  await h.tick();
+  const latest = await h.widget();
+  assert.match(latest.text, /4 events.*Test ×.*1 failure/);
+  assert.doesNotMatch(latest.text, /PRIVATE|Inspect|Faros Desktop|npm test/);
+  assert.doesNotMatch((await h.draw('desktop')).text, /PRIVATE/);
+  assert.equal(h.state.opens.length, 1);
+});
+
+test('late Desktop attachment starts one watch; detaching suspends it and dismissal lasts until manual reopen', async () => {
+  const h = host([user('q', 'PRIVATE')]);
+  await h.emit('session.start', {surface: null, isInteractive: false});
+  assert.equal(h.state.opens.length, 0);
+  await Promise.all([h.attach(), h.attach()]);
+  assert.equal(h.state.opens.length, 1);
+  const reads = h.state.reads.length;
+  h.state.surfaces = [];
+  await h.emit('session.detach', {surface: 'desktop', reason: 'detach'});
+  assert.equal(h.state.timers.size, 0);
+  await h.tick();
+  assert.equal(h.state.reads.length, reads);
+  await h.attach();
+  assert.equal(h.state.opens.length, 1);
+  assert.equal(h.state.timers.size, 1);
+  await h.emit('ui.close', {id: pane, origin: {kind: 'person'}});
+  await h.attach();
+  await h.emit('session.load', {}, () => ({id: h.state.id}));
+  assert.equal(h.state.opens.length, 1);
+  assert.equal(h.state.timers.size, 0);
+  await h.open();
+  assert.equal(h.state.open.focus, true);
+  assert.equal(h.state.timers.size, 1);
+  await h.press('q', 'desktop');
+  await h.attach();
+  assert.equal(h.state.timers.size, 0);
+  assert.equal(h.state.opens.length, 2);
+});
+
+test('surface roster and completed session.load bind the right session even through a nested clear', async () => {
+  const h = host([user('q', 'Previous')]);
+  h.state.surfaces = ['terminal', 'desktop'];
+  await h.emit('session.start', {surface: null, isInteractive: false});
+  const pending = Promise.withResolvers();
+  h.state.response = pending.promise;
+  const tick = h.tick();
+  await new Promise(resolve => setImmediate(resolve));
+  const result = await h.emit('session.load', {}, async () => {
+    assert.equal(h.state.timers.size, 0);
+    await h.emit('session.end', {reason: 'clear', sessionId: h.state.id});
+    h.state.id = 'fresh';
+    h.state.rows = [user('new', 'New')];
+    h.state.response = undefined;
+    return {id: 'fresh'};
+  });
+  assert.deepEqual(result, {id: 'fresh'});
+  pending.resolve([user('old', 'Old')]);
+  await tick;
+  assert.equal(h.state.opens.length, 2);
+  assert.equal(h.state.timers.size, 1);
+  assert.equal(h.state.open.placement, 'widget');
+  assert.match((await h.press('i', 'desktop')).text, /New/);
+  await h.press('q', 'desktop');
+  await h.emit('session.load', {id: 'third'}, () => {
+    h.state.id = 'third';
+    h.state.rows = [];
+    return {id: 'third'};
+  });
+  assert.equal(h.state.opens.length, 3);
+  assert.match((await h.widget()).text, /No activity yet/);
+  await h.emit('session.end', {reason: 'unload'});
+  assert.equal(h.state.timers.size, 0);
+});
+
+test('headless, non-Desktop, hosted and remote sessions never auto-open or read usage or messages', async () => {
+  for (const [surface, info] of [
+    [null, {}], ['terminal', {}], ['vscode', {}], ['mobile', {}],
+    ['desktop', {isHosted: true}], ['desktop', {isWorkspaceRemote: true}], ['desktop', undefined]
+  ]) {
+    const h = host([user('p', 'PRIVATE')]);
+    h.state.info = info;
+    h.state.surfaces = surface ? [surface] : [];
+    await h.emit('session.start', {surface, isInteractive: surface === 'terminal'});
+    if (surface) await h.emit('session.attach', {surface, clientId: 'other'});
+    await h.tick();
+    assert.equal(h.state.opens.length, 0);
+    assert.equal(h.state.timers.size, 0);
+    assert.equal(h.state.usageReads, 0);
+    assert.deepEqual(h.state.reads, []);
+  }
+});
+
+test('refused or closed-in-flight desktop opens have no reader or timer', async () => {
+  const h = host([user('p', 'PRIVATE')]);
+  h.state.refuse = true;
+  await h.attach();
+  assert.equal(h.state.timers.size, 0);
+  assert.doesNotMatch(h.state.toasts.join(''), /private/i);
+  h.state.refuse = false;
+  const pending = Promise.withResolvers();
+  h.state.opening = pending.promise;
+  const opening = h.attach();
+  await new Promise(resolve => setImmediate(resolve));
+  await h.emit('ui.close', {id: pane, origin: {kind: 'person'}});
+  pending.resolve({isPlaced: true});
+  await opening;
+  await h.attach();
+  assert.equal(h.state.timers.size, 0);
+  assert.deepEqual(h.state.reads, []);
+});
+
+test('a change to remote access removes all previous widget rows and stops message and usage reads', async () => {
+  const h = host([user('p', 'PRIVATE text'), assistant('a', [{tool: 'Read'}])]);
+  await h.attach();
+  assert.match((await h.widget()).text, /Read/);
+  const reads = h.state.reads.length;
+  const usage = h.state.usageReads;
+  h.state.info = {isWorkspaceRemote: true};
+  await h.tick();
+  const card = await h.widget();
+  assert.match(card.text, /Unavailable/);
+  assert.doesNotMatch(card.text, /Read|PRIVATE/);
+  assert.equal(h.state.reads.length, reads);
+  assert.equal(h.state.usageReads, usage);
+  assert.equal(card.controls.size, 0);
+});
 
 test('on-demand pane folds tools and preserves an inspected prompt while live rows arrive', async () => {
   const h = host([
